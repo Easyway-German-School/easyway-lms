@@ -20,13 +20,15 @@ export const dynamic = "force-dynamic";
  * replayed. It reveals only counts and times, never names or students.
  *
  * `loadRecordingForecast` recomputes the whole schedule (a getMergedSchedule call per cohort) from scratch —
- * this showed up as the #2 Active CPU consumer in Vercel's Observability despite being a low-traffic route,
- * averaging ~840ms/call. The fleet only needs this to track real schedule changes, not sub-minute freshness,
- * so a short in-process cache absorbs any clustering in the fleet's poll pattern for free; `cache-control:
- * no-store` on the response is unrelated and stays — that one stops the BROWSER/CDN from caching a
- * signature-authenticated, per-tenant response, not this.
+ * this showed up as the #1 Active CPU consumer in Vercel's Observability despite being a low-traffic route,
+ * averaging ~840ms/call. The fleet only needs this to track real schedule changes, not sub-minute freshness.
+ * A 60s TTL barely helped in practice: at ~1 call/minute this rarely lands on the same warm Fluid instance
+ * twice, so the in-process cache kept resetting before it was ever reused. 5 minutes is still well inside
+ * "tracks real schedule changes" and gives the cache room to actually hit; `cache-control: no-store` on the
+ * response is unrelated and stays — that one stops the BROWSER/CDN from caching a signature-authenticated,
+ * per-tenant response, not this.
  */
-const FORECAST_CACHE_TTL_MS = 60_000;
+const FORECAST_CACHE_TTL_MS = 5 * 60_000;
 const forecastCache = new Map<string, { body: unknown; expiresAt: number }>();
 
 /** Test-only: the cache is module-level state and must not leak between test cases. */
