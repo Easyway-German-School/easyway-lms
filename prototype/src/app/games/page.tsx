@@ -17,7 +17,7 @@ import ComingSoonLock from "@/components/ComingSoonLock";
 import StoryTour from "@/components/StoryTour";
 import Wortbau from "@/components/games/Wortbau";
 import Wortsuche from "@/components/games/Wortsuche";
-import type { PuzzleWord } from "@/lib/word-puzzles";
+import type { WortbauRound, WortsuchePuzzle } from "@/lib/word-puzzles";
 import { AlertIcon, ChainIcon, ClockIcon, GameControllerIcon, PlusIcon, SparklesIcon } from "@/components/icons";
 
 type Waiting = {
@@ -66,9 +66,10 @@ export default function GamesPage() {
   const [storyTourSeen, setStoryTourSeen] = useState<boolean | null>(null);
   const [showStoryTour, setShowStoryTour] = useState(false);
 
-  /** Solo word puzzles — Scrabble-style Wortbau + Wortsuche. */
-  const [puzzleLevel, setPuzzleLevel] = useState<string | null>(null);
-  const [materialWords, setMaterialWords] = useState<PuzzleWord[]>([]);
+  /** Solo word puzzles — Scrabble-style Wortbau + Wortsuche. Pre-built by the
+   * server (never the raw deck) — see builder.ts next to that API route. */
+  const [wortbauRounds, setWortbauRounds] = useState<WortbauRound[]>([]);
+  const [wortsuchePuzzle, setWortsuchePuzzle] = useState<WortsuchePuzzle | null>(null);
   const [activePuzzle, setActivePuzzle] = useState<"wortbau" | "wortsuche" | null>(null);
   const [puzzleDone, setPuzzleDone] = useState<{ wortbau: boolean; wortsuche: boolean }>({
     wortbau: false,
@@ -100,8 +101,8 @@ export default function GamesPage() {
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled) return;
-        setPuzzleLevel(data.level ?? null);
-        setMaterialWords(Array.isArray(data.materialWords) ? data.materialWords : []);
+        setWortbauRounds(Array.isArray(data.wortbauRounds) ? data.wortbauRounds : []);
+        setWortsuchePuzzle(data.wortsuchePuzzle ?? null);
         setPuzzleDone({
           wortbau: Boolean(data.completed?.wortbau),
           wortsuche: Boolean(data.completed?.wortsuche),
@@ -278,20 +279,18 @@ export default function GamesPage() {
                 </button>
               </div>
 
-              {activePuzzle === "wortbau" ? (
+              {activePuzzle === "wortbau" && wortbauRounds.length > 0 ? (
                 <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
                   <Wortbau
-                    level={puzzleLevel}
-                    materialWords={materialWords}
+                    rounds={wortbauRounds}
                     onComplete={(score) => void recordPuzzle("wortbau", { score })}
                   />
                 </div>
               ) : null}
-              {activePuzzle === "wortsuche" ? (
+              {activePuzzle === "wortsuche" && wortsuchePuzzle ? (
                 <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
                   <Wortsuche
-                    level={puzzleLevel}
-                    materialWords={materialWords}
+                    puzzle={wortsuchePuzzle}
                     onComplete={(found) => void recordPuzzle("wortsuche", { found })}
                   />
                 </div>
