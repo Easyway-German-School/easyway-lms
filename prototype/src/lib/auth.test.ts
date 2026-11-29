@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { findUser, comparePassword, checkRateLimit } = vi.hoisted(() => ({
   findUser: vi.fn(),
   comparePassword: vi.fn(),
-  checkRateLimit: vi.fn(() => ({ ok: true, retryAfter: 0, remaining: 1 })),
+  checkRateLimit: vi.fn((_key: string, _options: { windowMs: number; max: number }) => ({ ok: true, retryAfter: 0, remaining: 1 })),
 }));
 
 vi.mock("@/lib/prisma", () => ({
