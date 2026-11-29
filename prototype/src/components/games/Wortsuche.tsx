@@ -1,10 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { buildWortsuche, dailySeed, type PuzzleWord } from "@/lib/word-puzzles";
+import type { WortsuchePuzzle } from "@/lib/word-puzzles";
 
 /**
  * German word search — two taps (start then end) on a straight line find a word.
+ *
+ * The grid comes pre-built from the server (/api/student/word-puzzles) —
+ * this component never touches the Wortduell deck itself. See builder.ts
+ * next to that route for why.
  */
 
 type Cell = { r: number; c: number };
@@ -25,17 +29,12 @@ function lineBetween(a: Cell, b: Cell): Cell[] | null {
 }
 
 export default function Wortsuche({
-  level,
-  materialWords,
+  puzzle,
   onComplete,
 }: {
-  level: string | null;
-  materialWords?: PuzzleWord[];
+  puzzle: WortsuchePuzzle;
   onComplete?: (found: number) => void;
 }) {
-  const seed = useMemo(() => dailySeed(), []);
-  const puzzle = useMemo(() => buildWortsuche(level, seed, materialWords), [level, seed, materialWords]);
-
   const [found, setFound] = useState<Set<string>>(() => new Set());
   const [anchor, setAnchor] = useState<Cell | null>(null);
   const [hover, setHover] = useState<Cell | null>(null);

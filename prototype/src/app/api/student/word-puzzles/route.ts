@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { dailySeed, type PuzzleWord } from "@/lib/word-puzzles";
+import { buildWortbauRounds, buildWortsuche } from "./builder";
 
 export const dynamic = "force-dynamic";
 
@@ -110,10 +111,16 @@ export async function GET() {
   const progress = readProgress(student.personalizedPlan?.plan);
   const materialWords = await materialWordsForStudent(student.id, student.level);
 
+  // Built here, not shipped as raw deck data: the client gets only the
+  // finished tiles/grid for today, never the words it hasn't guessed yet.
+  const wortbauRounds = buildWortbauRounds(student.level, day, 5, materialWords);
+  const wortsuchePuzzle = buildWortsuche(student.level, day, materialWords);
+
   return NextResponse.json({
     level: student.level,
     day,
-    materialWords,
+    wortbauRounds,
+    wortsuchePuzzle,
     completed: {
       wortbau: progress.wortbau?.day === day,
       wortsuche: progress.wortsuche?.day === day,

@@ -1,28 +1,24 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { buildWortbauRounds, dailySeed, scoreWortbauWord, type PuzzleWord } from "@/lib/word-puzzles";
+import { useCallback, useState } from "react";
+import { scoreWortbauWord, type WortbauRound } from "@/lib/word-puzzles";
 
 /**
  * Scrabble-style letter rack: tap tiles to rebuild a German noun.
  * Five rounds per sitting; completion is reported to the parent.
+ *
+ * Rounds come pre-built from the server (/api/student/word-puzzles) — this
+ * component never touches the Wortduell deck itself. See builder.ts next to
+ * that route for why.
  */
 
 export default function Wortbau({
-  level,
-  materialWords,
+  rounds,
   onComplete,
 }: {
-  level: string | null;
-  materialWords?: PuzzleWord[];
+  rounds: WortbauRound[];
   onComplete?: (score: number) => void;
 }) {
-  const seed = useMemo(() => dailySeed(), []);
-  const rounds = useMemo(
-    () => buildWortbauRounds(level, seed, 5, materialWords),
-    [level, seed, materialWords],
-  );
-
   const [index, setIndex] = useState(0);
   const [built, setBuilt] = useState<number[]>([]);
   const [used, setUsed] = useState<Set<number>>(() => new Set());
