@@ -134,15 +134,18 @@ describe("the ÖSD registration link (office-triggered, not scheduled)", () => {
   it("is deliberately left out of the sweep's own order", () => {
     expect(JOURNEY_ORDER).not.toContain("registration_link");
   });
-  it("states the confirmed date, the deadline, and links to ÖSD's own registration page", () => {
+  it("frames Panthexa as sending admission to Germany and stresses the seat may not be fully booked", () => {
     const html = renderJourneyEmail("registration_link", ctx).html;
     expect(html).toContain("Thursday, 29 October 2026");
     expect(html).toContain("4 January 2027");
     expect(html).toContain("https://osd-examregistration.com/register/JTHDDX");
+    expect(html).toContain("ÖSD office in Germany");
+    expect(html).toContain("examination seat may not be fully booked");
+    expect(html).toContain("Send my admission to Germany");
   });
   it("falls back to a general urgency note when no deadline was given", () => {
     const html = renderJourneyEmail("registration_link", { ...ctx, examRegistrationDeadline: null }).html;
-    expect(html).not.toContain("registration deadline is");
+    expect(html).not.toContain("Complete this by");
     expect(html).toContain("as soon as possible");
   });
 });

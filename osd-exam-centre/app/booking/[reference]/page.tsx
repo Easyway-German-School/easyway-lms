@@ -7,6 +7,7 @@ import PageHero from "@/components/PageHero";
 import NeedHelp from "@/components/NeedHelp";
 import EditBookingDetails from "@/components/EditBookingDetails";
 import Confetti from "@/components/Confetti";
+import AdmissionSlip from "@/components/AdmissionSlip";
 import hallstatt from "@/assets/images/hero-hallstatt.jpg";
 
 type Booking = {
@@ -117,15 +118,17 @@ function BookingPageInner() {
 
   return (
     <div className="min-h-screen">
-      <PageHero
-        eyebrow={`Booking · ${booking.referenceCode}`}
-        title={heading}
-        subtitle={`${booking.session.title} · ${new Date(booking.session.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}
-        image={hallstatt}
-        alt="Hallstatt, Austria, mirrored in a still alpine lake at dawn"
-        position="object-[60%_45%]"
-      />
-      <main className="relative z-10 mx-auto -mt-16 max-w-2xl px-5 pb-20 sm:px-6">
+      <div className="no-print">
+        <PageHero
+          eyebrow={`Booking · ${booking.referenceCode}`}
+          title={heading}
+          subtitle={`${booking.session.title} · ${new Date(booking.session.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}
+          image={hallstatt}
+          alt="Hallstatt, Austria, mirrored in a still alpine lake at dawn"
+          position="object-[60%_45%]"
+        />
+      </div>
+      <main className="relative z-10 mx-auto -mt-16 max-w-2xl px-5 pb-20 sm:px-6 print:mt-0 print:max-w-none print:px-0 print:pb-0">
         {admitted ? (
           <ConfirmedTicket booking={booking} email={email} />
         ) : (
@@ -146,7 +149,9 @@ function BookingPageInner() {
           <DocumentsPanel booking={booking} email={email} onChange={load} />
         )}
       </main>
-      <SiteFooter />
+      <div className="no-print">
+        <SiteFooter />
+      </div>
     </div>
   );
 }
@@ -317,78 +322,23 @@ function Shell({ children }: { children: React.ReactNode }) {
 function ConfirmedTicket({ booking, email }: { booking: Booking; email: string }) {
   return (
     <div>
-      <div id="printable-ticket" className="overflow-hidden rounded-2xl bg-white shadow-xl shadow-[var(--navy)]/15 ring-1 ring-black/5 print:rounded-none print:shadow-none print:ring-black/30">
-        <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-[var(--navy)] to-[#12325c] px-6 py-4 text-white print:bg-none print:text-[var(--navy)]">
-          <span className="font-serif-display text-base font-semibold sm:text-lg">Easyway ÖSD Examination Centre</span>
-          <span className="shrink-0 rounded-full bg-[var(--gold-bright)] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--navy-deep)] print:bg-transparent print:ring-1 print:ring-black/40">
-            Admission Slip
-          </span>
-        </div>
+      <AdmissionSlip booking={booking} />
 
-        <div className={`grid ${booking.seatNumber !== null ? "sm:grid-cols-[1fr_11rem] print:grid-cols-[1fr_11rem]" : ""}`}>
-          <div className="p-6 sm:p-8">
-            <h2 className="text-xl font-semibold text-[var(--navy)]">{booking.session.title}</h2>
-            <p className="mt-1 text-sm text-[var(--ink-soft)]">
-              {booking.session.venueName}, {booking.session.venueAddress}
-            </p>
-            <p className="text-sm text-[var(--ink-soft)]">
-              {new Date(booking.session.startDate).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-            </p>
-            <p className="mt-1 text-xs font-semibold text-[var(--red)]">
-              {booking.session.arrivalTime
-                ? `Please arrive by ${booking.session.arrivalTime}${booking.session.startTime ? ` — the examination starts at ${booking.session.startTime}` : ""}.`
-                : "Please arrive 60 minutes before the examination starts."}
-            </p>
-
-            <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-[var(--line)] pt-6 text-sm">
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-[var(--ink-soft)]">Candidate</dt>
-                <dd className="font-semibold text-[var(--navy)]">{booking.fullName}</dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-[var(--ink-soft)]">Reference</dt>
-                <dd className="font-mono font-semibold text-[var(--navy)]">{booking.referenceCode}</dd>
-              </div>
-              <div className="col-span-2">
-                <dt className="text-xs uppercase tracking-wide text-[var(--ink-soft)]">Modules</dt>
-                <dd className="font-semibold text-[var(--navy)]">{booking.modules.includes("full") ? "Whole exam" : booking.modules.join(", ")}</dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* The stub: the seat number is the whole point of the page. */}
-          {booking.seatNumber !== null && <div className="flex flex-col items-center justify-center border-t border-dashed border-[var(--line)] bg-gradient-to-b from-[var(--gold-soft)] to-[#fbf6e6] p-6 text-center sm:border-l sm:border-t-0 print:border-l print:border-t-0 print:bg-none">
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[var(--ink-soft)]">Seat</p>
-            <p className="font-serif-display text-7xl font-bold leading-none text-[var(--navy)]">{booking.seatNumber}</p>
-            <div className="barcode mt-5 w-24 text-[var(--navy)]" aria-hidden="true" />
-            <p className="mt-2 font-mono text-[10px] tracking-widest text-[var(--ink-soft)]">{booking.referenceCode}</p>
-          </div>}
-        </div>
-
-        <p className="border-t border-[var(--line)] px-6 py-4 text-xs leading-5 text-[var(--ink-soft)] sm:px-8">
-          Bring this slip, your international passport's data page, and a normal ballpoint pen. Mobile phones and
-          smart watches must be switched off during the exam.
-          {booking.documentStatus !== "approved" && (
-            <span className="mt-2 block font-semibold text-[var(--red)]">
-              Your documents are {booking.documentStatus === "rejected" ? "awaiting re-upload" : "still awaiting review"} — see below.
-            </span>
-          )}
-        </p>
-      </div>
-
-      <div className="mt-5 flex justify-end print:hidden">
+      <div className="no-print mt-5 flex justify-end">
         <button onClick={() => window.print()} className="rounded-full bg-[var(--navy)] px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[var(--navy)]/25 transition hover:brightness-125">
           Print admission slip
         </button>
       </div>
 
       {booking.examRegistrationLink && (
-        <div className="seal-border mt-8 rounded-lg bg-[var(--gold-soft)]/30 p-5 print:hidden">
-          <p className="text-sm font-bold uppercase tracking-wide text-[var(--navy)]">One last step — register with ÖSD</p>
+        <div className="no-print seal-border mt-8 rounded-lg bg-[var(--gold-soft)]/30 p-5">
+          <p className="text-sm font-bold uppercase tracking-wide text-[var(--navy)]">One last step — send your admission to Germany</p>
           <p className="mt-1.5 text-sm text-[var(--ink-soft)]">
+            Click your Panthexa link to send your admission to the ÖSD office in Germany.{" "}
+            <strong className="text-[var(--navy)]">Until this is done, your examination seat may not be fully booked.</strong>
             {booking.examRegistrationDeadline
-              ? <>Complete your official ÖSD registration by <strong className="text-[var(--navy)]">{new Date(booking.examRegistrationDeadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong> — the link stays active until then.</>
-              : "Complete your official ÖSD registration as soon as you can — the link won't stay active indefinitely."}
+              ? <> Complete by <strong className="text-[var(--navy)]">{new Date(booking.examRegistrationDeadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>.</>
+              : " Please do this as soon as you can — the link will not stay active indefinitely."}
           </p>
           <a
             href={booking.examRegistrationLink}
@@ -396,18 +346,18 @@ function ConfirmedTicket({ booking, email }: { booking: Booking; email: string }
             rel="noopener noreferrer"
             className="mt-3 inline-flex items-center gap-2 rounded-full bg-[var(--navy)] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[var(--navy)]/25 transition hover:brightness-125"
           >
-            Complete my ÖSD registration ↗
+            Send my admission to Germany ↗
           </a>
           <p className="mt-2 text-xs text-[var(--ink-soft)]">
-            This opens ÖSD&apos;s own registration site in a new tab — this page stays open right here, so just switch back once you&apos;re done.
+            This opens ÖSD&apos;s Panthexa site in a new tab — this page stays open, so switch back once you&apos;re done.
           </p>
         </div>
       )}
 
-      <div className="mt-8 rounded-lg border border-[var(--line)] p-5 print:hidden">
+      <div className="no-print mt-8 rounded-lg border border-[var(--line)] p-5">
         <p className="text-sm font-semibold text-[var(--navy)]">What to bring, and what not to do</p>
         <ul className="mt-2 space-y-1.5 text-sm text-[var(--ink-soft)]">
-          <li>• This admission slip, printed, and your international passport's data page.</li>
+          <li>• This admission slip, printed, and your international passport&apos;s data page.</li>
           <li>• A normal ballpoint pen — no pencils, no correction fluid.</li>
           <li>• Arrive on time — 60 minutes before the start. Latecomers may not be admitted.</li>
           <li>• Phones and smart watches off and out of reach for the whole exam.</li>
@@ -417,7 +367,7 @@ function ConfirmedTicket({ booking, email }: { booking: Booking; email: string }
         </div>
       </div>
 
-      <div className="mt-8">
+      <div className="no-print mt-8">
         <PrepInterest booking={booking} email={email} />
       </div>
     </div>

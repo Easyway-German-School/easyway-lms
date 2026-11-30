@@ -2,15 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import AdminShell from "@/components/AdminShell";
 
 /**
- * A standalone screen the office uses for one specific step: ÖSD hands
- * Easyway a candidate's own Panthexa registration link once their sitting is
- * confirmed, and the office pastes it in here so the candidate is emailed
- * immediately (see lib/journey.ts sendRegistrationLink). Kept apart from the
- * main /admin bookings screen on purpose — that page is mid-rework elsewhere
- * on this branch, and this tool has no dependency on it.
+ * Office tool for pasting ÖSD Panthexa registration links and emailing them
+ * as the Germany-office admission step (lib/journey.ts sendRegistrationLink).
  */
 
 type Booking = {
@@ -80,21 +76,24 @@ export default function RegistrationLinksPage() {
     }
   }
 
-  if (!loaded) return <div className="p-8 text-sm text-[var(--ink-soft)]">Loading…</div>;
+  if (!loaded) {
+    return (
+      <AdminShell>
+        <p className="text-sm text-[var(--ink-soft)]">Loading…</p>
+      </AdminShell>
+    );
+  }
 
   const sorted = [...bookings].sort((a, b) => new Date(a.session.startDate).getTime() - new Date(b.session.startDate).getTime());
   const shown = onlyPending ? sorted.filter((b) => !b.registrationLinkSentAt) : sorted;
 
   return (
-    <div className="min-h-screen bg-[var(--paper)] p-6">
+    <AdminShell>
       <div className="mx-auto max-w-3xl">
-        <div className="flex items-center justify-between">
-          <h1 className="font-serif-display text-2xl font-semibold text-[var(--navy)]">ÖSD registration links</h1>
-          <Link href="/admin" className="rounded-sm border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--navy)]">← Bookings</Link>
-        </div>
+        <h1 className="font-serif-display text-2xl font-semibold text-[var(--navy)]">Send Panthexa links</h1>
         <p className="mt-2 text-xs text-[var(--ink-soft)]">
-          When ÖSD confirms a sitting and hands over a candidate&apos;s own Panthexa registration link, paste it
-          in below — the candidate is emailed the link and its deadline immediately.
+          Paste each candidate&apos;s Panthexa registration URL from ÖSD. The email frames this as sending
+          their admission to the office in Germany — the last step before their examination seat is fully booked.
         </p>
 
         {error && <p className="mt-4 rounded-sm bg-[var(--red-soft)] px-4 py-3 text-sm text-[var(--red)]">{error}</p>}
@@ -136,7 +135,7 @@ export default function RegistrationLinksPage() {
                     onClick={() => startEntry(b)}
                     className="rounded-sm border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-soft)] hover:border-[var(--navy)] hover:text-[var(--navy)]"
                   >
-                    {b.registrationLinkSentAt ? "Resend / correct" : "Enter link"}
+                    {b.registrationLinkSentAt ? "Resend / correct" : "Send Panthexa link"}
                   </button>
                 )}
               </div>
@@ -144,7 +143,7 @@ export default function RegistrationLinksPage() {
               {openId === b.id && (
                 <div className="mt-3 grid gap-2 border-t border-[var(--line)] pt-3 sm:grid-cols-[2fr_1fr]">
                   <label className="block">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-soft)]">Registration link</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-soft)]">Panthexa registration link</span>
                     <input
                       type="url"
                       value={form.link}
@@ -180,6 +179,6 @@ export default function RegistrationLinksPage() {
           ))}
         </div>
       </div>
-    </div>
+    </AdminShell>
   );
 }
