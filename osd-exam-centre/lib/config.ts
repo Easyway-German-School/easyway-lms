@@ -63,3 +63,14 @@ export function paymentAccount(): { bankName: string; accountName: string; accou
     accountNumber: process.env.EXAM_BANK_ACCOUNT_NUMBER || "6547656725",
   };
 }
+
+/**
+ * Shared ÖSD Panthexa registration URL for this centre's sitting. Prefills the
+ * admin "Send Panthexa link" forms and is emailed automatically on admit when
+ * the booking has no link yet. Env-overridable when ÖSD hands over a new URL.
+ * NEXT_PUBLIC_ so the admin UI can prefill the same value in the browser.
+ */
+export const DEFAULT_PANTHEXA_REGISTRATION_LINK =
+  process.env.NEXT_PUBLIC_PANTHEXA_REGISTRATION_LINK ||
+  process.env.PANTHEXA_REGISTRATION_LINK ||
+  "https://osd-examregistration.com/register/JTHDDX";

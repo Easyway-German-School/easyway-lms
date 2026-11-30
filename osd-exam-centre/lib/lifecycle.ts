@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { escapeHtml } from "@/lib/html";
-import { OFFICE } from "@/lib/config";
+import { DEFAULT_PANTHEXA_REGISTRATION_LINK, OFFICE } from "@/lib/config";
 import { admissionChecklist, missingAdmissionFields } from "@/lib/candidate-status";
-import { sendJourneyStepSafely } from "@/lib/journey";
+import { sendJourneyStepSafely, sendRegistrationLink } from "@/lib/journey";
 
 /**
  * The office's (and the candidate's) lifecycle actions after payment — the
@@ -40,6 +40,21 @@ export async function admitCandidate(bookingId: string): Promise<Result> {
   if (booking.seatNumber === null) return { ok: false, error: "This candidate has no seat — verify the payment first." };
 
   await prisma.examBooking.update({ where: { id: bookingId }, data: { admittedAt: new Date() } });
+
+  // Automatic Panthexa step: if the office hasn't already emailed a registration
+  // link, send the shared default (or any link already stored on the booking)
+  // before Document D, so admission can also surface the Germany-office CTA.
+  const forLink = await prisma.examBooking.findUnique({
+    where: { id: bookingId },
+    select: { examRegistrationLink: true, examRegistrationDeadline: true, registrationLinkSentAt: true },
+  });
+  if (forLink && !forLink.registrationLinkSentAt) {
+    const link = forLink.examRegistrationLink?.trim() || DEFAULT_PANTHEXA_REGISTRATION_LINK;
+    await sendRegistrationLink(bookingId, link, forLink.examRegistrationDeadline).catch((error) => {
+      console.error("[admit] panthexa registration link failed", { bookingId, error });
+    });
+  }
+
   await sendJourneyStepSafely(bookingId, "admission");
   return { ok: true };
 }

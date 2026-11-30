@@ -8,6 +8,7 @@ import ManualBookingForm from "@/components/ManualBookingForm";
 import PanthexaIntakeForm from "@/components/PanthexaIntakeForm";
 import Modal from "@/components/Modal";
 import { deliveryLabel } from "@/lib/email-delivery";
+import { DEFAULT_PANTHEXA_REGISTRATION_LINK } from "@/lib/config";
 
 type Booking = {
   id: string;
@@ -826,7 +827,7 @@ function PanthexaLinkComposer({
   act: (body: Record<string, unknown>, success?: string) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
-  const [link, setLink] = useState(existingLink ?? "");
+  const [link, setLink] = useState(existingLink || DEFAULT_PANTHEXA_REGISTRATION_LINK);
   const [deadline, setDeadline] = useState(existingDeadline ? existingDeadline.slice(0, 10) : "");
   const [sending, setSending] = useState(false);
 
@@ -834,7 +835,7 @@ function PanthexaLinkComposer({
     return (
       <button
         onClick={() => {
-          setLink(existingLink ?? "");
+          setLink(existingLink || DEFAULT_PANTHEXA_REGISTRATION_LINK);
           setDeadline(existingDeadline ? existingDeadline.slice(0, 10) : "");
           setOpen(true);
         }}
