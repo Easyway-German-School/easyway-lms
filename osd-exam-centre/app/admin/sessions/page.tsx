@@ -6,23 +6,26 @@ import AdminShell from "@/components/AdminShell";
 import AdminLoader from "@/components/AdminLoader";
 import Modal from "@/components/Modal";
 
-// ÖSD is sold as a Written part and an Oral part (see the school's invoice). The four-skill split is
-// kept only so older sittings that were priced that way stay editable.
+// Written/Oral for general sittings; B1 uses the four ÖSD skills (Lesen/Hören/
+// Schreiben/Sprechen). Older Written/Oral prices stay editable on any level.
 const PARTS = ["written", "oral"] as const;
-const LEGACY_MODULES = ["reading", "listening", "writing", "speaking"] as const;
-const ALL_MODULES = [...PARTS, ...LEGACY_MODULES] as const;
+const B1_MODULES = ["reading", "listening", "writing", "speaking"] as const;
+
+const MODULE_FIELD_LABEL: Record<string, string> = {
+  written: "Written",
+  oral: "Oral",
+  reading: "Lesen",
+  listening: "Hören",
+  writing: "Schreiben",
+  speaking: "Sprechen",
+};
 
 // Kept in sync by hand with lib/booking.ts's levelHasIndividualModules — this
 // is a client component and lib/booking.ts pulls in server-only deps
-// (prisma, payments) that can't go in the client bundle, so the one-line
-// rule is duplicated here rather than imported. A1/A2 are single-paper ÖSD
-// exams with no separable parts; only B1 and up can be re-sat module by
-// module. An A1/A2 sitting had Written/Oral prices entered on it anyway,
-// which put "Individual modules" in front of candidates who should only
-// ever see "whole exam" — this stops the office from doing that again.
-const NO_INDIVIDUAL_MODULE_LEVELS = ["A1", "A2"];
+// (prisma, payments) that can't go in the client bundle. Only B1 offers
+// per-module booking on the public site.
 function levelHasIndividualModules(level: string): boolean {
-  return !NO_INDIVIDUAL_MODULE_LEVELS.includes(level.trim().toUpperCase());
+  return level.trim().toUpperCase() === "B1";
 }
 
 type LevelSetting = { level: string; enabled: boolean };
@@ -300,40 +303,56 @@ export default function AdminSessionsPage() {
             </div>
             {levelHasIndividualModules(form.level) ? (
               <>
-                <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-[var(--ink-soft)]">Written / Oral prices</p>
-                <div className="mt-2 grid grid-cols-2 gap-4">
-                  {PARTS.map((m) => (
-                    <F key={m} label={m} type="number" value={form.modulePrices[m]} onChange={(v) => setForm({ ...form, modulePrices: { ...form.modulePrices, [m]: v } })} />
+                <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-[var(--ink-soft)]">
+                  B1 modules — Lesen / Hören / Schreiben / Sprechen
+                </p>
+                <p className="mt-1 text-[11px] text-[var(--ink-soft)]">
+                  Candidates can tick any combination; they pay only for what they select (e.g. ₦50,000 each → ₦200,000 for all four).
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {B1_MODULES.map((m) => (
+                    <F
+                      key={m}
+                      label={MODULE_FIELD_LABEL[m]}
+                      type="number"
+                      value={form.modulePrices[m]}
+                      onChange={(v) => setForm({ ...form, modulePrices: { ...form.modulePrices, [m]: v } })}
+                    />
                   ))}
                 </div>
                 {Number(form.feeWholeExam) > 0 && (
                   <button
                     type="button"
                     onClick={() => {
-                      const total = Number(form.feeWholeExam);
-                      const written = Math.round(total * 0.75);
-                      setForm({ ...form, modulePrices: { ...form.modulePrices, written: String(written), oral: String(total - written) } });
+                      const each = String(Math.round(Number(form.feeWholeExam) / 4));
+                      setForm({
+                        ...form,
+                        modulePrices: {
+                          ...form.modulePrices,
+                          reading: each,
+                          listening: each,
+                          writing: each,
+                          speaking: each,
+                        },
+                      });
                     }}
                     className="mt-2 text-xs font-semibold text-[var(--navy)] underline underline-offset-4"
                   >
-                    Split 75% / 25% (as on the B2 invoice: 157,500 / 52,500)
+                    Split whole fee evenly across four modules
                   </button>
                 )}
-                <p className="mt-1 text-[11px] text-[var(--ink-soft)]">
-                  The invoice itemises Written and Oral. If they don&apos;t add up to the whole-exam fee, the invoice shows one line instead.
-                </p>
                 <details className="mt-3">
-                  <summary className="cursor-pointer text-xs font-semibold text-[var(--ink-soft)]">Older four-skill prices</summary>
-                  <div className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                    {LEGACY_MODULES.map((m) => (
-                      <F key={m} label={m} type="number" value={form.modulePrices[m]} onChange={(v) => setForm({ ...form, modulePrices: { ...form.modulePrices, [m]: v } })} />
+                  <summary className="cursor-pointer text-xs font-semibold text-[var(--ink-soft)]">Also set Written / Oral prices</summary>
+                  <div className="mt-2 grid grid-cols-2 gap-4">
+                    {PARTS.map((m) => (
+                      <F key={m} label={MODULE_FIELD_LABEL[m]} type="number" value={form.modulePrices[m]} onChange={(v) => setForm({ ...form, modulePrices: { ...form.modulePrices, [m]: v } })} />
                     ))}
                   </div>
                 </details>
               </>
             ) : (
               <p className="mt-4 rounded-sm bg-[var(--paper)] p-3 text-xs text-[var(--ink-soft)]">
-                {form.level.trim().toUpperCase() || "This level"} is a single-paper exam — candidates can only book the whole exam, not individual modules.
+                {form.level.trim().toUpperCase() || "This level"} — candidates book the whole exam only. Per-module booking is available for B1 alone.
               </p>
             )}
             <button onClick={saveSession} disabled={busy} className="mt-5 rounded-sm bg-[var(--gold)] px-6 py-2.5 text-sm font-semibold text-[var(--navy-deep)] disabled:opacity-40">

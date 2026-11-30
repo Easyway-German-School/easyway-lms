@@ -314,17 +314,19 @@ function prepInvite(ctx: EmailContext): RenderedEmail {
  */
 function registrationLink(ctx: EmailContext): RenderedEmail {
   return {
-    subject: subject("Complete Your ÖSD Registration", ctx),
+    subject: subject("Send Your Admission to the ÖSD Office in Germany", ctx),
     attach: null,
-    html: layout(`Your exam date has been confirmed — complete your registration.`, [
+    html: layout(`Final step — send your admission to the ÖSD office in Germany.`, [
       hello(ctx),
-      p(`Your exam date on <strong>${e(ctx.examDate)}</strong> has been confirmed. Here is your registration link.`),
+      p(`Your examination with Easyway is almost complete. One last step remains: you must send your admission through to the ÖSD office in Germany via the official Panthexa registration link below.`),
+      p(`<strong>Please click the link and complete this step carefully.</strong> Until this is done, your examination seat may not be fully booked with ÖSD — this is the final part of your admission.`),
+      p(`Your exam date is <strong>${e(ctx.examDate)}</strong>.`),
       ctx.examRegistrationDeadline
-        ? p(`The registration deadline is <strong>${e(ctx.examRegistrationDeadline)}</strong>. The link will remain active until then.`)
-        : p(`Please complete your registration as soon as possible — this link will not remain active indefinitely.`),
-      button("Complete my registration", ctx.examRegistrationLink ?? ctx.bookingUrl, "primary", true),
+        ? p(`Complete this by <strong>${e(ctx.examRegistrationDeadline)}</strong> — the link remains active until then.`)
+        : p(`Please complete this as soon as possible — the link will not remain active indefinitely.`),
+      button("Send my admission to Germany", ctx.examRegistrationLink ?? ctx.bookingUrl, "primary", true),
       p(`If the button above doesn't work, copy and paste this address into your browser:<br/><a href="${e(ctx.examRegistrationLink ?? "")}" style="color:${NAVY};word-break:break-all">${e(ctx.examRegistrationLink ?? "")}</a>`),
-      p(`That opens on ÖSD's own registration site in a new tab — once you're done, come back here to check your next steps.`),
+      p(`That opens on ÖSD's own Panthexa registration site in a new tab. Once you have finished, your seat with the examination office is confirmed as booked.`),
       button("Back to my booking", ctx.bookingUrl, "quiet"),
       sign(),
     ].join("")),
@@ -351,14 +353,14 @@ function admission(ctx: EmailContext): RenderedEmail {
       statusBanner("ADMITTED", "good"),
       ...(ctx.examRegistrationLink
         ? [
-            heading("One last step — your ÖSD registration"),
-            p(`Your exam date on <strong>${e(ctx.examDate)}</strong> has been confirmed. Here is your official ÖSD registration link for final onboarding.`),
+            heading("One last step — send your admission to Germany"),
+            p(`Please send your admission through to the ÖSD office in Germany via the official Panthexa link below. <strong>Until this is done, your examination seat may not be fully booked</strong> — this is the final part of your admission.`),
             ctx.examRegistrationDeadline
-              ? p(`The registration deadline is <strong>${e(ctx.examRegistrationDeadline)}</strong>. The link will remain active until then.`)
-              : p(`Please complete your registration as soon as possible — this link will not remain active indefinitely.`),
-            button("Complete my registration", ctx.examRegistrationLink, "primary", true),
+              ? p(`Complete this by <strong>${e(ctx.examRegistrationDeadline)}</strong>. The link will remain active until then.`)
+              : p(`Please complete this as soon as possible — the link will not remain active indefinitely.`),
+            button("Send my admission to Germany", ctx.examRegistrationLink, "primary", true),
             p(`If the button above doesn't work, copy and paste this address into your browser:<br/><a href="${e(ctx.examRegistrationLink)}" style="color:${NAVY};word-break:break-all">${e(ctx.examRegistrationLink)}</a>`),
-            p(`That opens on ÖSD's own registration site in a new tab — once you're done, your admission slip below is right where you left it.`),
+            p(`That opens on ÖSD's own Panthexa site in a new tab — once you're done, your admission slip below is right where you left it.`),
           ]
         : []),
       heading("Important"),

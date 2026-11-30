@@ -77,6 +77,7 @@ const STEP_LABEL: Record<string, string> = {
   payment_confirmed: "Payment confirmed (B + receipt)",
   info_check: "Check your details (C)",
   prep_invite: "Prep-class note",
+  registration_link: "Send Panthexa link",
   admission: "Exam registration confirmed (D)",
   exam_guide: "Examination guide (E/F)",
   reminder_7day: "7-day reminder (I)",
@@ -85,6 +86,21 @@ const STEP_LABEL: Record<string, string> = {
   result_released: "Result released (K)",
   certificate_ready: "Certificate collection (M)",
 };
+
+const MODULE_LABEL: Record<string, string> = {
+  full: "Written + Oral",
+  written: "Written",
+  oral: "Oral",
+  reading: "Lesen",
+  listening: "Hören",
+  writing: "Schreiben",
+  speaking: "Sprechen",
+};
+
+function formatModules(modules: string[]): string {
+  if (modules.includes("full")) return MODULE_LABEL.full;
+  return modules.map((m) => MODULE_LABEL[m] ?? m).join(" + ");
+}
 
 const TONE: Record<Booking["derived"]["tone"], string> = {
   neutral: "bg-[var(--paper)] text-[var(--ink-soft)]",
@@ -447,7 +463,7 @@ function CandidateCard({ b, busy, act, onUploaded }: { b: Booking; busy: boolean
             <span className="font-mono text-xs text-[var(--ink-soft)]">{b.referenceCode}</span>
           </p>
           <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
-            {b.session.title} · {b.modules.includes("full") ? "Written + Oral" : b.modules.join(" + ")} · {b.email}
+            {b.session.title} · {formatModules(b.modules)} · {b.email}
             {b.phone ? ` · ${b.phone}` : ""} · ₦{b.feeTotal.toLocaleString()}
           </p>
           {b.idNumber && (
@@ -775,9 +791,110 @@ function CandidateCard({ b, busy, act, onUploaded }: { b: Booking; busy: boolean
               Send
             </button>
           </div>
+          <PanthexaLinkComposer
+            bookingId={b.id}
+            fullName={b.fullName}
+            existingLink={b.examRegistrationLink}
+            existingDeadline={b.examRegistrationDeadline}
+            alreadySent={Boolean(b.registrationLinkSentAt)}
+            busy={busy}
+            act={act}
+          />
           <CustomEmailComposer bookingId={b.id} fullName={b.fullName} busy={busy} act={act} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Paste ÖSD's Panthexa registration URL and email it as the Germany-office admission step. */
+function PanthexaLinkComposer({
+  bookingId,
+  fullName,
+  existingLink,
+  existingDeadline,
+  alreadySent,
+  busy,
+  act,
+}: {
+  bookingId: string;
+  fullName: string;
+  existingLink: string | null;
+  existingDeadline: string | null;
+  alreadySent: boolean;
+  busy: boolean;
+  act: (body: Record<string, unknown>, success?: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [link, setLink] = useState(existingLink ?? "");
+  const [deadline, setDeadline] = useState(existingDeadline ? existingDeadline.slice(0, 10) : "");
+  const [sending, setSending] = useState(false);
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => {
+          setLink(existingLink ?? "");
+          setDeadline(existingDeadline ? existingDeadline.slice(0, 10) : "");
+          setOpen(true);
+        }}
+        className="mt-2 block text-xs font-semibold text-[var(--navy)] underline underline-offset-4"
+      >
+        {alreadySent ? "Resend Panthexa link…" : "Send Panthexa link…"}
+      </button>
+    );
+  }
+
+  async function send() {
+    setSending(true);
+    try {
+      const ok = await act(
+        { registrationLink: { link: link.trim(), deadline: deadline || undefined } },
+        `Panthexa link emailed to ${fullName}.`,
+      );
+      if (ok) setOpen(false);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 rounded-sm border border-[var(--gold)]/40 bg-[var(--gold-soft)]/20 p-3">
+      <p className="text-xs font-bold uppercase tracking-wide text-[var(--navy)]">Send Panthexa link</p>
+      <p className="mt-1 text-[11px] text-[var(--ink-soft)]">
+        Final admission step — framed as sending their admission to the ÖSD office in Germany. Without it, their examination seat may not be fully booked.
+      </p>
+      <label className="mt-2 block">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-soft)]">Panthexa registration URL</span>
+        <input
+          type="url"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          placeholder="https://osd-examregistration.com/register/…"
+          className="mt-0.5 w-full rounded-sm border border-[var(--line)] bg-white px-2 py-1.5 text-xs"
+        />
+      </label>
+      <label className="mt-2 block">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-soft)]">Deadline (optional)</span>
+        <input
+          type="date"
+          value={deadline}
+          onChange={(e) => setDeadline(e.target.value)}
+          className="mt-0.5 w-full rounded-sm border border-[var(--line)] bg-white px-2 py-1.5 text-xs"
+        />
+      </label>
+      <div className="mt-2 flex gap-2">
+        <button
+          disabled={busy || sending || !link.trim()}
+          onClick={send}
+          className="rounded-sm bg-[var(--navy)] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+        >
+          {sending ? "Sending…" : alreadySent ? "Save & resend" : "Save & email candidate"}
+        </button>
+        <button onClick={() => setOpen(false)} className="rounded-sm border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-soft)]">
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

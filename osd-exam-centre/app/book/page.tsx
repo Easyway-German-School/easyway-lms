@@ -29,21 +29,19 @@ type Session = {
 const MODULE_LABEL: Record<string, string> = {
   written: "Written",
   oral: "Oral",
-  reading: "Reading",
-  listening: "Listening",
-  writing: "Writing",
-  speaking: "Speaking",
+  reading: "Lesen",
+  listening: "Hören",
+  writing: "Schreiben",
+  speaking: "Sprechen",
 };
 
 const ID_TYPES = ["International Passport", "National ID Card (NIN)", "Driver's License", "Voter's Card", "Other"];
 
 // Kept in sync by hand with lib/booking.ts's levelHasIndividualModules (this
-// client page can't import it — see the admin sessions page for why). A1/A2
-// are single-paper ÖSD exams: no "Individual modules" option regardless of
-// what a sitting's modulePrices happen to contain.
-const NO_INDIVIDUAL_MODULE_LEVELS = ["A1", "A2"];
+// client page can't import it — see the admin sessions page for why). Only B1
+// offers Lesen / Hören / Schreiben / Sprechen as selectable modules.
 function levelHasIndividualModules(level: string): boolean {
-  return !NO_INDIVIDUAL_MODULE_LEVELS.includes(level.trim().toUpperCase());
+  return level.trim().toUpperCase() === "B1";
 }
 
 export default function BookPage() {
@@ -314,22 +312,29 @@ export default function BookPage() {
                     disabled={session.modulePrices.length === 0}
                     className={`flex-1 rounded-lg border px-4 py-3 text-sm font-semibold disabled:opacity-40 ${selection === "custom" ? "border-[var(--gold)] bg-[var(--gold-soft)]/30" : "border-[var(--line)]"}`}
                   >
-                    Individual modules
+                    Select B1 modules
                   </button>
                 )}
               </div>
 
               {selection === "custom" && levelHasIndividualModules(session.level) && (
                 <div className="space-y-2">
+                  <p className="text-xs text-[var(--ink-soft)]">
+                    Tick any combination of Lesen, Hören, Schreiben and Sprechen — you are charged only for the parts you select.
+                  </p>
                   {session.modulePrices.map((m) => (
-                    <label key={m.module} className="flex items-center justify-between rounded-lg border border-[var(--line)] px-4 py-2.5">
-                      <span className="flex items-center gap-2 text-sm">
+                    <label key={m.module} className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--line)] px-4 py-2.5 has-[:checked]:border-[var(--gold)] has-[:checked]:bg-[var(--gold-soft)]/20">
+                      <span className="flex items-center gap-2 text-sm font-medium text-[var(--navy)]">
                         <input type="checkbox" checked={modules.has(m.module)} onChange={() => toggleModule(m.module)} />
                         {MODULE_LABEL[m.module] ?? m.module}
                       </span>
                       <span className="text-sm font-semibold text-[var(--navy)]">₦{m.price.toLocaleString()}</span>
                     </label>
                   ))}
+                  <p className="rounded-lg bg-[var(--paper)] px-4 py-2.5 text-sm font-semibold text-[var(--navy)]">
+                    Selected total: ₦{examFee.toLocaleString()}
+                    {modules.size > 0 ? ` · ${modules.size} module${modules.size === 1 ? "" : "s"}` : " · pick at least one"}
+                  </p>
                 </div>
               )}
 

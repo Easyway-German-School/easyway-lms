@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 
-const MODULES = ["reading", "listening", "writing", "speaking"] as const;
+const MODULES = [
+  { key: "reading", label: "Lesen" },
+  { key: "listening", label: "Hören" },
+  { key: "writing", label: "Schreiben" },
+  { key: "speaking", label: "Sprechen" },
+] as const;
 
 type SessionOption = { id: string; title: string; startDate: string };
 
@@ -114,17 +119,17 @@ export default function ManualBookingForm({ onCreated }: { onCreated: () => void
       </div>
 
       <p className="mt-3 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-soft)]">
-        Modules (leave all unchecked for the whole exam)
+        B1 modules (leave all unchecked for the whole exam)
       </p>
       <div className="mt-1 flex flex-wrap gap-3">
         {MODULES.map((m) => (
-          <label key={m} className="flex items-center gap-1.5 text-xs">
+          <label key={m.key} className="flex items-center gap-1.5 text-xs">
             <input
               type="checkbox"
-              checked={modules.has(m)}
-              onChange={() => setModules((prev) => { const next = new Set(prev); next.has(m) ? next.delete(m) : next.add(m); return next; })}
+              checked={modules.has(m.key)}
+              onChange={() => setModules((prev) => { const next = new Set(prev); next.has(m.key) ? next.delete(m.key) : next.add(m.key); return next; })}
             />
-            {m}
+            {m.label}
           </label>
         ))}
       </div>

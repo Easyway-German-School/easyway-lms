@@ -90,7 +90,7 @@ export function paymentReferenceFor(fullName: string, invoiceNumber: string): st
 }
 
 const MODULE_LABEL: Record<string, string> = {
-  written: "Written", oral: "Oral", reading: "Reading", listening: "Listening", writing: "Writing", speaking: "Speaking",
+  written: "Written", oral: "Oral", reading: "Lesen", listening: "Hören", writing: "Schreiben", speaking: "Sprechen",
 };
 const MODULE_ORDER = ["written", "oral", "reading", "listening", "writing", "speaking"];
 
