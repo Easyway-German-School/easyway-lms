@@ -134,11 +134,14 @@ describe("the ÖSD registration link (office-triggered, not scheduled)", () => {
   it("is deliberately left out of the sweep's own order", () => {
     expect(JOURNEY_ORDER).not.toContain("registration_link");
   });
-  it("frames Panthexa as sending admission to Germany and stresses the seat may not be fully booked", () => {
+  it("frames Panthexa as sending admission to Germany and never shows the raw registration URL", () => {
     const html = renderJourneyEmail("registration_link", ctx).html;
     expect(html).toContain("Thursday, 29 October 2026");
     expect(html).toContain("4 January 2027");
-    expect(html).toContain("https://osd-examregistration.com/register/JTHDDX");
+    expect(html).toContain('href="https://osd-examregistration.com/register/JTHDDX"');
+    expect(html).not.toContain(">https://osd-examregistration.com/register/JTHDDX<");
+    expect(html).not.toMatch(/copy and paste this address/i);
+    expect(html).toContain("exams@easywaylanguageschool.com");
     expect(html).toContain("ÖSD office in Germany");
     expect(html).toContain("examination seat may not be fully booked");
     expect(html).toContain("Send my admission to Germany");

@@ -11,6 +11,9 @@ import { escapeHtml } from "@/lib/html";
 export const MODULES = ["reading", "listening", "writing", "speaking"] as const;
 export type ExamModule = (typeof MODULES)[number];
 
+/** B1 public booking: Lesen / Hören / Schreiben / Sprechen at ₦50,000 each. */
+export const B1_MODULE_DEFAULT_PRICE = 50_000;
+
 /**
  * Every module value a booking can legally carry: "full", the two ÖSD parts
  * (written/oral — how sittings are actually priced now), and the legacy
@@ -31,6 +34,26 @@ export const BOOKABLE_MODULES = ["full", "written", "oral", ...MODULES] as const
  */
 export function levelHasIndividualModules(level: string): boolean {
   return level.trim().toUpperCase() === "B1";
+}
+
+/**
+ * What the public book wizard lists under "Select B1 modules". Always the four
+ * skills — never Written/Oral — even if a sitting still has leftover
+ * written/oral prices in the database. Missing skill prices default to ₦50k.
+ */
+export function publicModulePrices(session: {
+  level: string;
+  feeWholeExam: number;
+  modulePrices: { module: string; price: number }[];
+}): { module: string; price: number }[] {
+  if (!levelHasIndividualModules(session.level)) return [];
+  const by = new Map(session.modulePrices.map((m) => [m.module, m.price]));
+  const fallback =
+    session.feeWholeExam > 0 ? Math.round(session.feeWholeExam / 4) : B1_MODULE_DEFAULT_PRICE;
+  return MODULES.map((module) => ({
+    module,
+    price: by.get(module) ?? fallback,
+  }));
 }
 
 /** The one ownership check every candidate-facing booking route needs. */
@@ -381,14 +404,20 @@ export async function createManualBooking(
 }
 
 export function computeFee(
-  session: { feeWholeExam: number; modulePrices: { module: string; price: number }[] },
+  session: { feeWholeExam: number; level?: string; modulePrices: { module: string; price: number }[] },
   modules: string[],
 ): number | null {
   if (modules.length === 1 && modules[0] === "full") return session.feeWholeExam;
   const priceByModule = new Map(session.modulePrices.map((m) => [m.module, m.price]));
+  const b1 = session.level ? levelHasIndividualModules(session.level) : false;
+  const b1Fallback =
+    b1 && session.feeWholeExam > 0 ? Math.round(session.feeWholeExam / 4) : b1 ? B1_MODULE_DEFAULT_PRICE : null;
   let total = 0;
   for (const m of modules) {
-    const price = priceByModule.get(m);
+    let price = priceByModule.get(m);
+    if (price === undefined && b1Fallback !== null && (MODULES as readonly string[]).includes(m)) {
+      price = b1Fallback;
+    }
     if (price === undefined) return null;
     total += price;
   }

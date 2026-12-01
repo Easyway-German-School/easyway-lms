@@ -51,4 +51,33 @@ describe("B1 modular fees (₦50k each)", () => {
     expect(computeFee(b1Session, ["reading", "listening", "writing"])).toBe(150_000);
     expect(computeFee(b1Session, ["reading", "listening", "writing", "speaking"])).toBe(200_000);
   });
+
+  it("still prices Lesen/Hören/Schreiben/Sprechen when the sitting only has Written/Oral rows", () => {
+    const writtenOralOnly = {
+      level: "B1",
+      feeWholeExam: 200_000,
+      modulePrices: [
+        { module: "written", price: 150_000 },
+        { module: "oral", price: 50_000 },
+      ],
+    };
+    expect(computeFee(writtenOralOnly, ["reading", "listening"])).toBe(100_000);
+    expect(computeFee(writtenOralOnly, ["reading", "listening", "writing", "speaking"])).toBe(200_000);
+  });
+});
+
+describe("publicModulePrices", () => {
+  it("exposes only the four B1 skills at ₦50k when Written/Oral are what the sitting stored", async () => {
+    const { publicModulePrices } = await import("./booking");
+    const prices = publicModulePrices({
+      level: "B1",
+      feeWholeExam: 200_000,
+      modulePrices: [
+        { module: "written", price: 150_000 },
+        { module: "oral", price: 50_000 },
+      ],
+    });
+    expect(prices.map((p) => p.module)).toEqual(["reading", "listening", "writing", "speaking"]);
+    expect(prices.every((p) => p.price === 50_000)).toBe(true);
+  });
 });
