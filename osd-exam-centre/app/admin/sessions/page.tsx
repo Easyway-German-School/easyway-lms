@@ -320,27 +320,47 @@ export default function AdminSessionsPage() {
                     />
                   ))}
                 </div>
-                {Number(form.feeWholeExam) > 0 && (
+                <div className="mt-2 flex flex-wrap gap-3">
                   <button
                     type="button"
                     onClick={() => {
-                      const each = String(Math.round(Number(form.feeWholeExam) / 4));
                       setForm({
                         ...form,
                         modulePrices: {
                           ...form.modulePrices,
-                          reading: each,
-                          listening: each,
-                          writing: each,
-                          speaking: each,
+                          reading: "50000",
+                          listening: "50000",
+                          writing: "50000",
+                          speaking: "50000",
                         },
                       });
                     }}
-                    className="mt-2 text-xs font-semibold text-[var(--navy)] underline underline-offset-4"
+                    className="text-xs font-semibold text-[var(--navy)] underline underline-offset-4"
                   >
-                    Split whole fee evenly across four modules
+                    Set all four to ₦50,000
                   </button>
-                )}
+                  {Number(form.feeWholeExam) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const each = String(Math.round(Number(form.feeWholeExam) / 4));
+                        setForm({
+                          ...form,
+                          modulePrices: {
+                            ...form.modulePrices,
+                            reading: each,
+                            listening: each,
+                            writing: each,
+                            speaking: each,
+                          },
+                        });
+                      }}
+                      className="text-xs font-semibold text-[var(--navy)] underline underline-offset-4"
+                    >
+                      Split whole fee evenly across four modules
+                    </button>
+                  )}
+                </div>
                 <details className="mt-3">
                   <summary className="cursor-pointer text-xs font-semibold text-[var(--ink-soft)]">Also set Written / Oral prices</summary>
                   <div className="mt-2 grid grid-cols-2 gap-4">

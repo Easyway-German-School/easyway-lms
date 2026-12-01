@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { publicModulePrices } from "@/lib/booking";
 import { compareSessionsByDisplayOrder } from "@/lib/session-order";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,8 @@ export async function GET() {
         registrationDeadline: s.registrationDeadline,
         feeWholeExam: s.feeWholeExam,
         expressFee: s.expressFee,
-        modulePrices: s.modulePrices.map((m) => ({ module: m.module, price: m.price })),
+        // B1 always exposes Lesen/Hören/Schreiben/Sprechen — never Written/Oral leftovers.
+        modulePrices: publicModulePrices(s),
         // Real remaining always backs capacity/seat-numbering checks elsewhere;
         // this is purely what's shown to the public, overridable per sitting.
         remaining: s.displaySeatsRemaining ?? Math.max(0, s.capacity - s._count.bookings),

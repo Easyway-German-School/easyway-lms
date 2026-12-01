@@ -35,6 +35,10 @@ const MODULE_LABEL: Record<string, string> = {
   speaking: "Sprechen",
 };
 
+/** B1 only — never show Written/Oral on the public wizard. */
+const B1_SKILLS = ["reading", "listening", "writing", "speaking"] as const;
+const B1_DEFAULT_PRICE = 50_000;
+
 const ID_TYPES = ["International Passport", "National ID Card (NIN)", "Driver's License", "Voter's Card", "Other"];
 
 // Kept in sync by hand with lib/booking.ts's levelHasIndividualModules (this
@@ -42,6 +46,16 @@ const ID_TYPES = ["International Passport", "National ID Card (NIN)", "Driver's 
 // offers Lesen / Hören / Schreiben / Sprechen as selectable modules.
 function levelHasIndividualModules(level: string): boolean {
   return level.trim().toUpperCase() === "B1";
+}
+
+/** Always Lesen/Hören/Schreiben/Sprechen at ₦50k (or sitting price), never Written/Oral. */
+function b1SelectableModules(session: Session): { module: string; price: number }[] {
+  const by = new Map(session.modulePrices.map((m) => [m.module, m.price]));
+  const fallback = session.feeWholeExam > 0 ? Math.round(session.feeWholeExam / 4) : B1_DEFAULT_PRICE;
+  return B1_SKILLS.map((module) => ({
+    module,
+    price: by.get(module) ?? fallback,
+  }));
 }
 
 export default function BookPage() {
@@ -91,14 +105,19 @@ export default function BookPage() {
     setExpress(false);
   }, [sessionId]);
 
+  const b1Modules = useMemo(
+    () => (session && levelHasIndividualModules(session.level) ? b1SelectableModules(session) : []),
+    [session],
+  );
+
   const examFee = useMemo(() => {
     if (!session) return 0;
     if (selection === "full") return session.feeWholeExam;
-    const priceByModule = new Map(session.modulePrices.map((m) => [m.module, m.price]));
+    const priceByModule = new Map(b1Modules.map((m) => [m.module, m.price]));
     let total = 0;
     for (const m of modules) total += priceByModule.get(m) ?? 0;
     return total;
-  }, [session, selection, modules]);
+  }, [session, selection, modules, b1Modules]);
 
   const expressAvailable = Boolean(session && session.expressFee > 0);
   const expressFee = express && expressAvailable ? session!.expressFee : 0;
@@ -309,8 +328,7 @@ export default function BookPage() {
                   <button
                     type="button"
                     onClick={() => setSelection("custom")}
-                    disabled={session.modulePrices.length === 0}
-                    className={`flex-1 rounded-lg border px-4 py-3 text-sm font-semibold disabled:opacity-40 ${selection === "custom" ? "border-[var(--gold)] bg-[var(--gold-soft)]/30" : "border-[var(--line)]"}`}
+                    className={`flex-1 rounded-lg border px-4 py-3 text-sm font-semibold ${selection === "custom" ? "border-[var(--gold)] bg-[var(--gold-soft)]/30" : "border-[var(--line)]"}`}
                   >
                     Select B1 modules
                   </button>
@@ -320,9 +338,9 @@ export default function BookPage() {
               {selection === "custom" && levelHasIndividualModules(session.level) && (
                 <div className="space-y-2">
                   <p className="text-xs text-[var(--ink-soft)]">
-                    Tick any combination of Lesen, Hören, Schreiben and Sprechen — you are charged only for the parts you select.
+                    Tick any combination of Lesen, Hören, Schreiben and Sprechen — you are charged only for the parts you select (₦50,000 each).
                   </p>
-                  {session.modulePrices.map((m) => (
+                  {b1Modules.map((m) => (
                     <label key={m.module} className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--line)] px-4 py-2.5 has-[:checked]:border-[var(--gold)] has-[:checked]:bg-[var(--gold-soft)]/20">
                       <span className="flex items-center gap-2 text-sm font-medium text-[var(--navy)]">
                         <input type="checkbox" checked={modules.has(m.module)} onChange={() => toggleModule(m.module)} />

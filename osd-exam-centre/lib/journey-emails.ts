@@ -325,8 +325,8 @@ function registrationLink(ctx: EmailContext): RenderedEmail {
         ? p(`Complete this by <strong>${e(ctx.examRegistrationDeadline)}</strong> — the link remains active until then.`)
         : p(`Please complete this as soon as possible — the link will not remain active indefinitely.`),
       button("Send my admission to Germany", ctx.examRegistrationLink ?? ctx.bookingUrl, "primary", true),
-      p(`If the button above doesn't work, copy and paste this address into your browser:<br/><a href="${e(ctx.examRegistrationLink ?? "")}" style="color:${NAVY};word-break:break-all">${e(ctx.examRegistrationLink ?? "")}</a>`),
-      p(`That opens on ÖSD's own Panthexa registration site in a new tab. Once you have finished, your seat with the examination office is confirmed as booked.`),
+      p(`If the button above does not open, email us at <a href="mailto:${e(OFFICE.email)}" style="color:${NAVY};font-weight:600">${e(OFFICE.email)}</a> — we will help you complete this last admission step ourselves.`),
+      p(`The button opens ÖSD's secure registration page in a new tab. Once you have finished, your seat with the examination office is confirmed as booked.`),
       button("Back to my booking", ctx.bookingUrl, "quiet"),
       sign(),
     ].join("")),
@@ -359,8 +359,8 @@ function admission(ctx: EmailContext): RenderedEmail {
               ? p(`Complete this by <strong>${e(ctx.examRegistrationDeadline)}</strong>. The link will remain active until then.`)
               : p(`Please complete this as soon as possible — the link will not remain active indefinitely.`),
             button("Send my admission to Germany", ctx.examRegistrationLink, "primary", true),
-            p(`If the button above doesn't work, copy and paste this address into your browser:<br/><a href="${e(ctx.examRegistrationLink)}" style="color:${NAVY};word-break:break-all">${e(ctx.examRegistrationLink)}</a>`),
-            p(`That opens on ÖSD's own Panthexa site in a new tab — once you're done, your admission slip below is right where you left it.`),
+            p(`If the button above does not open, email us at <a href="mailto:${e(OFFICE.email)}" style="color:${NAVY};font-weight:600">${e(OFFICE.email)}</a> — we will help you complete this last admission step ourselves.`),
+            p(`The button opens ÖSD's secure registration page in a new tab — once you're done, your admission slip below is right where you left it.`),
           ]
         : []),
       heading("Important"),
