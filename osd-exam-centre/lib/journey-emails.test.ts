@@ -145,6 +145,8 @@ describe("the ÖSD registration link (office-triggered, not scheduled)", () => {
     expect(html).toContain("ÖSD office in Germany");
     expect(html).toContain("examination seat may not be fully booked");
     expect(html).toContain("Send my admission to Germany");
+    expect(html).toContain("You do not need to pay again");
+    expect(html).toContain("confirm your Easyway payment automatically");
   });
   it("falls back to a general urgency note when no deadline was given", () => {
     const html = renderJourneyEmail("registration_link", { ...ctx, examRegistrationDeadline: null }).html;

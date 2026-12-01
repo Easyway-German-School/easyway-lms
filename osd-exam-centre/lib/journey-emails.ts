@@ -325,6 +325,7 @@ function registrationLink(ctx: EmailContext): RenderedEmail {
         ? p(`Complete this by <strong>${e(ctx.examRegistrationDeadline)}</strong> — the link remains active until then.`)
         : p(`Please complete this as soon as possible — the link will not remain active indefinitely.`),
       button("Send my admission to Germany", ctx.examRegistrationLink ?? ctx.bookingUrl, "primary", true),
+      p(`<strong>Already paid Easyway?</strong> You do not need to pay again. If the Panthexa page shows payment details, you can ignore them — the office in Germany will confirm your Easyway payment automatically.`),
       p(`If the button above does not open, email us at <a href="mailto:${e(OFFICE.email)}" style="color:${NAVY};font-weight:600">${e(OFFICE.email)}</a> — we will help you complete this last admission step ourselves.`),
       p(`The button opens ÖSD's secure registration page in a new tab. Once you have finished, your seat with the examination office is confirmed as booked.`),
       button("Back to my booking", ctx.bookingUrl, "quiet"),
@@ -359,6 +360,7 @@ function admission(ctx: EmailContext): RenderedEmail {
               ? p(`Complete this by <strong>${e(ctx.examRegistrationDeadline)}</strong>. The link will remain active until then.`)
               : p(`Please complete this as soon as possible — the link will not remain active indefinitely.`),
             button("Send my admission to Germany", ctx.examRegistrationLink, "primary", true),
+            p(`<strong>Already paid Easyway?</strong> You do not need to pay again. If the Panthexa page shows payment details, you can ignore them — the office in Germany will confirm your Easyway payment automatically.`),
             p(`If the button above does not open, email us at <a href="mailto:${e(OFFICE.email)}" style="color:${NAVY};font-weight:600">${e(OFFICE.email)}</a> — we will help you complete this last admission step ourselves.`),
             p(`The button opens ÖSD's secure registration page in a new tab — once you're done, your admission slip below is right where you left it.`),
           ]
