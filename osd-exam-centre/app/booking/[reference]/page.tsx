@@ -340,6 +340,9 @@ function ConfirmedTicket({ booking, email }: { booking: Booking; email: string }
               ? <> Complete by <strong className="text-[var(--navy)]">{new Date(booking.examRegistrationDeadline).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</strong>.</>
               : " Please do this as soon as you can — the link will not stay active indefinitely."}
           </p>
+          <p className="mt-2 text-sm text-[var(--ink-soft)]">
+            <strong className="text-[var(--navy)]">Already paid Easyway?</strong> You do not need to pay again. If Panthexa shows payment details, ignore them — the office in Germany will confirm your Easyway payment automatically.
+          </p>
           <a
             href={booking.examRegistrationLink}
             target="_blank"
