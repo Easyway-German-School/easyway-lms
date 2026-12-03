@@ -213,6 +213,19 @@ export async function POST(req: NextRequest) {
     if (!looksLikeEmail(email)) {
       return NextResponse.json({ error: "That does not look like an email address" }, { status: 400 });
     }
+    // Creating an "influencer" account here, without a code, is exactly how
+    // a partner ends up with a dashboard and no link to show for it — see
+    // the Rentsmiths/Tope incident (2026-12-04): an admin added him here
+    // instead of through /admin/influencer-program, which links the account
+    // to a promo code in the same transaction. Refuse at creation; editing
+    // an existing account (including one already stuck in this state) is
+    // untouched below.
+    if (adminRole === "influencer") {
+      return NextResponse.json(
+        { error: "Add partners from Growth Desk → Influencer Program, not here — that page links the account to a promo code in one step." },
+        { status: 400 },
+      );
+    }
     if (requestedPassword.trim()) {
       const weak = badPassword(password);
       if (weak) return NextResponse.json({ error: weak }, { status: 400 });

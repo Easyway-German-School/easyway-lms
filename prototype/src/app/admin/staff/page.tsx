@@ -495,11 +495,18 @@ export default function AdminStaffPage() {
                   onChange={(e) => setDraft({ ...draft, adminRole: e.target.value })}
                   className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm"
                 >
-                  {roles.map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label}
-                    </option>
-                  ))}
+                  {/* "influencer" is excluded here — a new partner account made from
+                      this form has no promo code attached, so their dashboard has
+                      nothing to show them (see the Rentsmiths/Tope incident, 2026-12-04).
+                      Add partners from Growth Desk → Influencer Program instead, which
+                      creates the account and the code together. */}
+                  {roles
+                    .filter((r) => r.value !== "influencer")
+                    .map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
                 </select>
               </Field>
               {draft.adminRole === "growth" && (
