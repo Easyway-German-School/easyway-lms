@@ -105,6 +105,7 @@ import {
 
 export type MomentId =
   | "payment-success"
+  | "result-report"
   | "welcome-tour"
   | "goal"
   | "login-upgrade"
@@ -159,6 +160,17 @@ export const MOMENTS: Record<MomentId, Definition> = {
     kind: "modal",
     dockLabel: "Why German?",
     dockBlurb: "One question, and your map redraws around the answer.",
+  },
+  /**
+   * "Your result is ready." The tutor or office just sent this student's result
+   * report. The biggest earned news there is, so it sits just under the goal
+   * question and above level completion. See ResultReportMoment.
+   */
+  "result-report": {
+    priority: 76,
+    kind: "modal",
+    dockLabel: "Your result is ready",
+    dockBlurb: "Open your report and download the PDF.",
   },
   /**
    * "Let's set up your real login." A placeholder-login student (office-added

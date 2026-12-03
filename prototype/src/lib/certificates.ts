@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 
 import { prisma } from "@/lib/prisma";
-import { awardFor, hasPassed, weightedCourseworkAverage, type Award } from "@/lib/grading";
+import { awardFor, hasPassed, courseworkAverage, type Award } from "@/lib/grading";
 import { SESSION_MONTHS, sessionDurationMonths } from "@/lib/levels";
 import { receivedPaymentFilter, requiredDepositFor, tuitionFeeFor } from "@/lib/payment";
 import { buildLedger, ledgerIsPopulated } from "@/lib/finance/ledger";
@@ -234,7 +234,7 @@ export async function issueCertificateForStudent(
   if (existing) return { issued: true, certificateId: existing.id, created: false };
 
   // The same weighted figure the student sees on their results page and the
-  // tutor sees in the gradebook: newest mark per skill, weighted by type, exam
+  // tutor sees in the gradebook: newest mark per skill, exam
   // sittings excluded (they are certified as pass/fail, not averaged in).
   const latestPerSkill = new Map<string, { type: string; score: number }>();
   for (const grade of student.grades) {
@@ -242,7 +242,13 @@ export async function issueCertificateForStudent(
       latestPerSkill.set(grade.type, { type: grade.type, score: grade.score });
     }
   }
-  const averageScore = weightedCourseworkAverage([...latestPerSkill.values()]);
+  // A result report that has been sent for this level is the official figure.
+  const sheet = await prisma.scoreSheet.findUnique({
+    where: { studentId_level: { studentId: student.id, level } },
+    select: { report: true, reportSentAt: true },
+  });
+  const reported = sheet?.reportSentAt ? (sheet.report as { total?: unknown } | null)?.total : null;
+  const averageScore = typeof reported === "number" ? reported : courseworkAverage([...latestPerSkill.values()]);
   const passed = hasPassed(averageScore);
   const award = awardFor(averageScore);
 

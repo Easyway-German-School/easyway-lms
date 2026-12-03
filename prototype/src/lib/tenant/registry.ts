@@ -55,6 +55,8 @@ export const TENANT_OWNED_MODELS = [
   "Exam",
   "ExamRegistration",
   "Certificate",
+  // Gradebook marks and result reports: one school's students only.
+  "ScoreSheet",
   "Invoice",
   "Payment",
   "PromoCode",

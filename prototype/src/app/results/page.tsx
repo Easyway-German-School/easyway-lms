@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useMemo, useState } from "react";
 import StudentShell from "@/components/StudentShell";
+import MyResultReports from "@/components/MyResultReports";
 import { AttendanceIcon, EmptyIcon, SparklesIcon, TrendingUpIcon } from "@/components/icons";
 
 /**
@@ -292,6 +293,8 @@ export default function ResultsPage() {
           ) : null}
         </div>
 
+        <MyResultReports className="mb-5 sm:mb-6" />
+
         {loading ? (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
@@ -325,7 +328,7 @@ export default function ResultsPage() {
                   )}
                 </div>
                 <p className="mt-2 truncate text-xs text-[var(--muted)]">
-                  weighted across your skills · {data.totalResults} recorded score
+                  average across your skills · {data.totalResults} recorded score
                   {data.totalResults === 1 ? "" : "s"}
                 </p>
               </div>

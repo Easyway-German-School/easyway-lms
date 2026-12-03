@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import StudentShell from "@/components/StudentShell";
+import MyResultReports from "@/components/MyResultReports";
 import BrandLoader from "@/components/BrandLoader";
 import CertificateDocument from "@/components/CertificateDocument";
 import LockedCertificate, { type LockedIdentity } from "@/components/LockedCertificate";
@@ -128,6 +129,8 @@ export default function CertificatesPage() {
                 ))}
               </div>
             )}
+
+            <MyResultReports className="mt-10" />
 
             {/* Both outcomes are certified, and students should know that up front. */}
             <div className="mt-10 rounded-3xl border border-[var(--border)] bg-[var(--surface-alt)] p-6 text-sm text-[var(--muted)]">

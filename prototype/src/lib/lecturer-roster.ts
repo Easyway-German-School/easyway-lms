@@ -48,7 +48,7 @@ export const UNASSIGNED_MESSAGE =
   "You have not been assigned a class yet. The school office sets this.";
 
 /**
- * What a tutor can be marking, and how heavily each one counts, now lives in
+ * What a tutor can be marking now lives in
  * `lib/grading.ts` alongside the pass mark and the letter scale — the results
  * page and the certificate need the same numbers, and they cannot import a
  * lecturer-only module. Re-exported here so the mark-entry routes that already
@@ -58,11 +58,9 @@ export {
   ASSESSMENT_TYPES,
   REQUIRED_ASSESSMENT_TYPES,
   OPTIONAL_ASSESSMENT_TYPES,
-  ASSESSMENT_WEIGHTS,
   isAssessmentType,
   isRequiredAssessmentType,
-  weightFor,
-  weightedCourseworkAverage,
+  courseworkAverage,
   type AssessmentType,
 } from "@/lib/grading";
 

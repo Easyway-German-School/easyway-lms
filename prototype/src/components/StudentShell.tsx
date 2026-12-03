@@ -24,6 +24,7 @@ import TravelPackageNotifyNudge from "@/components/moment/TravelPackageNotifyNud
 import HybridComboMoment from "@/components/moment/HybridComboMoment";
 import FeeReminderMoment from "@/components/moment/FeeReminderMoment";
 import AssignmentsOpenMoment from "@/components/moment/AssignmentsOpenMoment";
+import ResultReportMoment from "@/components/moment/ResultReportMoment";
 import PortalUpdates from "@/components/PortalUpdates";
 import ReferralPromotionMoment from "@/components/ReferralPromotionMoment";
 import HelpLauncher from "@/components/HelpLauncher";
@@ -628,6 +629,11 @@ function StudentShellBody({ children }: { children: React.ReactNode }) {
         stacks on the tour or a celebration. See OfficeReplyMoment.
       */}
       <OfficeReplyMoment />
+
+      {/* Becca: "your result is ready". Not behind `hasAccess`: a student who
+          finished a level and is locked until the next deposit still gets
+          their result. See ResultReportMoment. */}
+      <ResultReportMoment />
 
       {/*
         The office switched a sitting off and moved this student to another one.

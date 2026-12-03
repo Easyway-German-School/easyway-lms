@@ -3,7 +3,7 @@ import {
   letterFor,
   PASS_MARK,
   REQUIRED_ASSESSMENT_TYPES,
-  weightedCourseworkAverage,
+  courseworkAverage,
 } from "@/lib/grading";
 import {
   derivePaymentStatus,
@@ -195,7 +195,7 @@ export async function buildResultSheet(
     scoresBySkill.set(row.type, list);
   }
 
-  const overall = weightedCourseworkAverage([...latestPerSkill.values()]);
+  const overall = courseworkAverage([...latestPerSkill.values()]);
 
   const skills: ResultSheetSkill[] = [...scoresBySkill.entries()]
     .map(([type, scores]) => {
@@ -270,7 +270,7 @@ export async function buildResultSheet(
         for (const grade of mate.grades) {
           if (!latest.has(grade.type)) latest.set(grade.type, { type: grade.type, score: grade.score });
         }
-        return weightedCourseworkAverage([...latest.values()]);
+        return courseworkAverage([...latest.values()]);
       })
       .filter((value): value is number => value !== null);
 

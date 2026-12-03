@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth";
 import { requireAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { letterFor, PASS_MARK, weightedCourseworkAverage } from "@/lib/grading";
+import { letterFor, PASS_MARK, courseworkAverage } from "@/lib/grading";
 import { roleForLecturer } from "@/lib/tutor-attribution";
 
 /**
@@ -130,20 +130,16 @@ export async function GET() {
     }
 
     /**
-     * One overall number, computed exactly the way the tutor's gradebook
-     * computes it: the newest mark in each coursework skill, weighted by type
-     * (a quiz counts 0.75, a mock exam 1.75, everything else 1). Exam sittings
-     * are reported on their own below and never folded in here — a formal
-     * result and a week's classwork are different things, and averaging them
-     * gave the student a headline figure that matched nothing on the tutor's
-     * screen.
+     * One overall number, computed exactly the way the certificate and the
+     * result report compute it (lib/grading.ts). Exam sittings are reported on
+     * their own below and never folded in here.
      */
     const latestPerSkill = new Map<string, { type: string; score: number }>();
     for (const g of grades) {
       if (g.exam) continue;
       if (!latestPerSkill.has(g.type)) latestPerSkill.set(g.type, { type: g.type, score: g.score });
     }
-    const overall = weightedCourseworkAverage([...latestPerSkill.values()]);
+    const overall = courseworkAverage([...latestPerSkill.values()]);
 
     /**
      * Skills, not a single number.
@@ -259,7 +255,7 @@ export async function GET() {
           for (const grade of mate.grades) {
             if (!latest.has(grade.type)) latest.set(grade.type, { type: grade.type, score: grade.score });
           }
-          return { id: mate.id, average: weightedCourseworkAverage([...latest.values()]) };
+          return { id: mate.id, average: courseworkAverage([...latest.values()]) };
         })
         .filter((mate): mate is { id: string; average: number } => mate.average !== null);
 
