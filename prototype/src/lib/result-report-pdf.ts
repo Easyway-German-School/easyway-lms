@@ -23,13 +23,36 @@ const WIDTH = PAGE[0] - LEFT * 2;
 
 type Fonts = { regular: PDFFont; bold: PDFFont };
 
+/** Marks the built-in font has no letter for, so they are drawn on by hand. */
+const DRAWN_MARKS = {
+  "̣": "dot-below",
+  "̩": "line-below",
+  "̇": "dot-above",
+  "̀": "grave",
+  "́": "acute",
+  "̄": "macron",
+} as const;
+
+/** Hausa hooked letters have no mark to separate out; keep the letter itself. */
+const HOOKED: Record<string, string> = { "ɓ": "b", "ɗ": "d", "ƙ": "k", "Ɓ": "B", "Ɗ": "D", "Ƙ": "K" };
+
+export type DrawnMark = {
+  /** Position in `plain` of the letter the mark belongs to. */
+  at: number;
+  kind: (typeof DRAWN_MARKS)[keyof typeof DRAWN_MARKS];
+  /** The letter reaches cap height, so a mark above it has to sit higher. */
+  tall: boolean;
+};
+
 /**
  * pdf-lib's built-in fonts cover Western European letters only and THROW on
- * anything else. Names here carry Yoruba and Igbo under-dots, so a letter the
- * font cannot draw falls back to its plain form instead of killing the file.
+ * anything else. Names here carry Yoruba and Igbo letters such as ọ, ẹ, ṣ and
+ * ǹ, so each is split into a letter the font does have plus the marks to draw
+ * on it. A name has to print the way it is spelt.
  */
-export function printable(text: string, font: PDFFont): string {
-  const can = (value: string) => {
+export function composeForPdf(text: string, font: PDFFont): { plain: string; marks: DrawnMark[] } {
+  const has = (value: string) => {
+    if (Array.from(value).length !== 1) return false;
     try {
       font.encodeText(value);
       return true;
@@ -37,17 +60,73 @@ export function printable(text: string, font: PDFFont): string {
       return false;
     }
   };
-  return Array.from(text.normalize("NFC"), (char) => {
-    if (can(char)) return char;
-    const plain = char.normalize("NFD").replace(/\p{M}/gu, "");
-    return plain && can(plain) ? plain : "";
-  }).join("");
+  let plain = "";
+  const marks: DrawnMark[] = [];
+
+  for (const cluster of text.normalize("NFD").match(/\P{M}\p{M}*/gu) ?? []) {
+    const whole = cluster.normalize("NFC");
+    if (has(whole)) {
+      plain += whole;
+      continue;
+    }
+    const [first, ...rest] = Array.from(cluster);
+    const base = HOOKED[first] ?? first;
+    if (!has(base)) continue;
+
+    let letter = base;
+    const left: string[] = [];
+    for (const mark of rest) {
+      // Prefer the font's own accented letter (ò, é) and draw only what is left.
+      const joined = (letter + mark).normalize("NFC");
+      if (has(joined)) letter = joined;
+      else left.push(mark);
+    }
+    for (const mark of left) {
+      const kind = DRAWN_MARKS[mark as keyof typeof DRAWN_MARKS];
+      if (kind) marks.push({ at: plain.length, kind, tall: /[A-Zbdfhklt]/.test(base) });
+    }
+    plain += letter;
+  }
+
+  return { plain, marks };
+}
+
+type TextStyle = { x: number; y: number; size: number; font: PDFFont; color: typeof INK };
+
+function drawText(page: PDFPage, value: string, { x, y, size, font, color }: TextStyle): void {
+  const { plain, marks } = composeForPdf(value, font);
+  page.drawText(plain, { x, y, size, font, color });
+
+  // Measured a letter at a time: drawText does not kern, but measuring a whole
+  // string would, and the marks would drift off their letters.
+  const width = (letter: string) => font.widthOfTextAtSize(letter, size);
+  for (const mark of marks) {
+    let left = x;
+    for (let i = 0; i < mark.at; i++) left += width(plain[i]);
+    const middle = left + width(plain[mark.at]) / 2;
+    const top = y + size * (mark.tall ? 0.74 : 0.52);
+    const dot = (atY: number) => page.drawCircle({ x: middle, y: atY, size: size * 0.052, color });
+    const stroke = (x1: number, y1: number, x2: number, y2: number) =>
+      page.drawLine({
+        start: { x: middle + size * x1, y: y1 },
+        end: { x: middle + size * x2, y: y2 },
+        thickness: size * 0.055,
+        color,
+      });
+
+    if (mark.kind === "dot-below") dot(y - size * 0.16);
+    else if (mark.kind === "line-below") stroke(0, y - size * 0.07, 0, y - size * 0.21);
+    else if (mark.kind === "dot-above") dot(top + size * 0.08);
+    else if (mark.kind === "grave") stroke(-0.11, top + size * 0.17, 0.02, top + size * 0.04);
+    else if (mark.kind === "acute") stroke(-0.02, top + size * 0.04, 0.11, top + size * 0.17);
+    else stroke(-0.12, top + size * 0.1, 0.12, top + size * 0.1);
+  }
 }
 
 function drawReport(page: PDFPage, fonts: Fonts, report: ResultReportData, school: string, mark: PDFImage | null) {
   const { regular, bold } = fonts;
   const text = (value: string, x: number, y: number, size: number, font = regular, color = INK) =>
-    page.drawText(printable(value, font), { x, y, size, font, color });
+    drawText(page, value, { x, y, size, font, color });
 
   let y = PAGE[1] - 72;
 
@@ -73,7 +152,7 @@ function drawReport(page: PDFPage, fonts: Fonts, report: ResultReportData, schoo
     y -= 48;
   }
   const maxName = 18;
-  const nameWidth = regular.widthOfTextAtSize(printable(report.studentName, regular), maxName);
+  const nameWidth = regular.widthOfTextAtSize(composeForPdf(report.studentName, regular).plain, maxName);
   text(report.studentName, LEFT, y, nameWidth > WIDTH ? (maxName * WIDTH) / nameWidth : maxName);
   y -= 48;
   text("Ergebnisse", LEFT, y, 18);
