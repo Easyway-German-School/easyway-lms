@@ -7,7 +7,7 @@ import {
   letterFor,
   PASS_MARK,
   REQUIRED_ASSESSMENT_TYPES,
-  weightedCourseworkAverage,
+  courseworkAverage,
 } from "@/lib/grading";
 
 /**
@@ -173,7 +173,7 @@ export async function GET(req: NextRequest) {
 
     function readiness(studentId: string) {
       const marks = latestSkill.get(studentId);
-      const average = weightedCourseworkAverage(
+      const average = courseworkAverage(
         marks ? [...marks.entries()].map(([type, score]) => ({ type, score })) : [],
       );
       const marksOwed = REQUIRED_ASSESSMENT_TYPES.filter((type) => !marks?.has(type)).length;

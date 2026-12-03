@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireCapability } from "@/lib/admin-roles";
-import {
-  letterFor,
-  hasPassed,
-  PASS_MARK,
-  REQUIRED_ASSESSMENT_TYPES,
-  weightedCourseworkAverage,
-} from "@/lib/grading";
+import { letterFor, hasPassed, PASS_MARK } from "@/lib/grading";
+import { emptyMarks, missingCount, reportScores } from "@/lib/score-sheet";
+import { listSheetRows } from "@/lib/score-sheet-server";
 import { resolveRoster } from "@/lib/lecturer-roster";
 
 /**
@@ -45,26 +41,16 @@ export async function GET() {
     roster.ok ? roster.students.map((student) => student.id) : [],
   );
 
-  const grades = allStudentIds.length
-    ? await prisma.grade.findMany({
-        where: { studentId: { in: allStudentIds }, examId: null },
-        orderBy: { createdAt: "desc" },
-        select: { studentId: true, type: true, score: true, createdAt: true },
-      })
-    : [];
-
-  /** Newest mark per (student, type), plus when the student was last marked. */
-  const latestByStudent = new Map<string, Map<string, { type: string; score: number }>>();
+  const rows = new Map((await listSheetRows([...new Set(allStudentIds)])).map((row) => [row.studentId, row]));
+  const touched = await prisma.scoreSheet.findMany({
+    where: { studentId: { in: allStudentIds } },
+    orderBy: { updatedAt: "desc" },
+    select: { studentId: true, updatedAt: true },
+  });
   const lastEntryByStudent = new Map<string, string>();
-  for (const grade of grades) {
-    let marks = latestByStudent.get(grade.studentId);
-    if (!marks) {
-      marks = new Map();
-      latestByStudent.set(grade.studentId, marks);
-    }
-    if (!marks.has(grade.type)) marks.set(grade.type, { type: grade.type, score: grade.score });
-    if (!lastEntryByStudent.has(grade.studentId)) {
-      lastEntryByStudent.set(grade.studentId, grade.createdAt.toISOString());
+  for (const sheet of touched) {
+    if (!lastEntryByStudent.has(sheet.studentId)) {
+      lastEntryByStudent.set(sheet.studentId, sheet.updatedAt.toISOString());
     }
   }
 
@@ -73,9 +59,8 @@ export async function GET() {
       if (!roster.ok) return [];
 
       const students = roster.students.map((student) => {
-        const marks = latestByStudent.get(student.id);
-        const average = weightedCourseworkAverage(marks ? [...marks.values()] : []);
-        const requiredMarked = REQUIRED_ASSESSMENT_TYPES.filter((type) => marks?.has(type)).length;
+        const marks = rows.get(student.id)?.marks ?? emptyMarks();
+        const average = reportScores(marks)?.total ?? null;
         return {
           id: student.id,
           name: student.name,
@@ -85,7 +70,7 @@ export async function GET() {
           average,
           letter: average === null ? null : letterFor(average),
           passing: average === null ? null : average >= PASS_MARK,
-          owed: REQUIRED_ASSESSMENT_TYPES.length - requiredMarked,
+          owed: missingCount(marks),
           lastEntryAt: lastEntryByStudent.get(student.id) ?? null,
         };
       });
@@ -157,7 +142,6 @@ export async function GET() {
 
   return NextResponse.json({
     passMark: PASS_MARK,
-    requiredTypes: REQUIRED_ASSESSMENT_TYPES,
     tutors,
     examSittings,
     totals: {

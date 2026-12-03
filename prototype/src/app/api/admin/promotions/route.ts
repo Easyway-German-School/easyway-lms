@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireCapability } from "@/lib/admin-roles";
 import { prisma } from "@/lib/prisma";
 import { findPromotionCandidates, promoteStudents, SESSION_MONTHS } from "@/lib/promotion";
-import { letterFor, PASS_MARK, weightedCourseworkAverage } from "@/lib/grading";
+import { letterFor, PASS_MARK, courseworkAverage } from "@/lib/grading";
 import { receivedPaymentFilter } from "@/lib/payment";
 import { buildLedger } from "@/lib/finance/ledger";
 
@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
 
     const enriched = candidates.map((candidate) => {
       const marks = latestByStudent.get(candidate.studentId);
-      const courseworkAverage = weightedCourseworkAverage(
+      const average = courseworkAverage(
         marks ? [...marks.entries()].map(([type, score]) => ({ type, score })) : [],
       );
       const studentPayments = paymentsByStudent.get(candidate.studentId) ?? [];
@@ -92,9 +92,9 @@ export async function GET(req: NextRequest) {
         .reduce((sum, line) => sum + line.outstanding, 0);
       return {
         ...candidate,
-        courseworkAverage,
-        courseworkGrade: courseworkAverage === null ? null : letterFor(courseworkAverage),
-        belowPassMark: courseworkAverage !== null && courseworkAverage < PASS_MARK,
+        courseworkAverage: average,
+        courseworkGrade: average === null ? null : letterFor(average),
+        belowPassMark: average !== null && average < PASS_MARK,
         ledgerOutstanding: ledger.lifetimeOutstanding,
         priorLevelOwed: priorOwed,
         legacyArrears: ledger.legacyOutstanding,

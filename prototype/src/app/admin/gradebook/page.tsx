@@ -2,14 +2,15 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import AdminShell from "@/components/AdminShell";
+import ScoreGradebook from "@/components/gradebook/ScoreGradebook";
 import { AlertIcon, ResultsIcon } from "@/components/icons";
 
 /**
- * The school-wide gradebook — read only.
+ * The school-wide gradebook.
  *
- * One row per tutor, sorted by how many core-skill marks they still owe, with
- * their class opening up underneath. It is the marking queue's counterpart for
- * hand-keyed scores: the office watches, the tutor writes.
+ * "Results & reports" is every student's marks, to export and send reports from.
+ * "Tutor progress" is one row per tutor, sorted by how many marks they still
+ * owe. Marks themselves are the tutor's to enter.
  */
 
 type Student = {
@@ -82,6 +83,7 @@ export default function AdminGradebookPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [tab, setTab] = useState<"reports" | "tutors">("reports");
 
   const load = useCallback(async () => {
     try {
@@ -116,23 +118,47 @@ export default function AdminGradebookPage() {
             School gradebook
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Every tutor&apos;s class and the marks they have entered. Read-only — a mark is the
-            tutor&apos;s to enter and correct. For handed-in work that still needs marking, see the{" "}
+            Export and send result reports, or check which tutors still have marks to enter. For handed-in
+            work that still needs marking, see the{" "}
             <a className="underline" href="/admin/marking">
               marking queue
             </a>
             .
           </p>
+          <div className="mt-3 flex gap-2">
+            {(
+              [
+                ["reports", "Results & reports"],
+                ["tutors", "Tutor progress"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                aria-pressed={tab === key}
+                className={`rounded-full border px-4 py-2 text-sm font-semibold ${
+                  tab === key
+                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                    : "border-[var(--border)] text-[var(--muted)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </header>
 
-        {error && (
+        {tab === "reports" && <ScoreGradebook api="/api/admin/gradebook/reports" canEdit={false} />}
+
+        {tab === "tutors" && error && (
           <p className="flex items-start gap-2 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-700">
             <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
             {error}
           </p>
         )}
 
-        {loading ? (
+        {tab !== "tutors" ? null : loading ? (
           <div className="space-y-3">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className="h-16 animate-pulse rounded-2xl bg-[var(--surface-alt)]" />
@@ -149,7 +175,7 @@ export default function AdminGradebookPage() {
                 <Stat label="Tutors marking" value={totals.tutors} />
                 <Stat label="Students" value={totals.students} />
                 <Stat
-                  label="Core marks owed"
+                  label="Marks still to enter"
                   value={totals.owed}
                   alert={totals.owed > 0}
                   hint={behind > 0 ? `${behind} tutor${behind === 1 ? "" : "s"} behind` : "all caught up"}
@@ -169,7 +195,7 @@ export default function AdminGradebookPage() {
                     <th className="px-4 py-3 font-semibold">Tutor</th>
                     <th className="px-3 py-3 text-center font-semibold">Students</th>
                     <th className="px-3 py-3 text-center font-semibold">Class avg</th>
-                    <th className="px-3 py-3 text-center font-semibold">Core marks owed</th>
+                    <th className="px-3 py-3 text-center font-semibold">Marks to enter</th>
                     <th className="px-3 py-3 text-center font-semibold">Last entry</th>
                   </tr>
                 </thead>
@@ -223,7 +249,7 @@ export default function AdminGradebookPage() {
                                     <th className="py-1.5 font-semibold">Student</th>
                                     <th className="py-1.5 font-semibold">Level</th>
                                     <th className="py-1.5 text-center font-semibold">Average</th>
-                                    <th className="py-1.5 text-center font-semibold">Core owed</th>
+                                    <th className="py-1.5 text-center font-semibold">To enter</th>
                                     <th className="py-1.5 text-center font-semibold">Last marked</th>
                                   </tr>
                                 </thead>

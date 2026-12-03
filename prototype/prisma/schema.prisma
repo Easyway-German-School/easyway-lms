@@ -346,6 +346,7 @@ model Tenant {
   supportTickets          SupportTicket[]
   supportTicketMessages   SupportTicketMessage[]
   certificates            Certificate[]
+  scoreSheets             ScoreSheet[]
   adminActions            AdminAction[]
   auditLogs               AuditLog[]
   backupRuns              BackupRun[]
@@ -891,6 +892,7 @@ model Student {
   privateClasses        PrivateClass[]
   privateClassSeries    PrivateClassSeries[]
   certificates          Certificate[]
+  scoreSheets           ScoreSheet[]
   videoProgress         VideoProgress[]
   studentClassNotes     StudentClassNote[]
   notes                 StudentNote[]
@@ -5291,6 +5293,53 @@ model SupportTicketMessage {
 // Every student who completes a session gets one. Passing decides the KIND, not
 // whether there is a certificate at all: `achievement` for a pass, `completion`
 // for attendance without one. Nothing in the wording of either says "failed".
+/**
+ * The tutor's gradebook, one row per student per level.
+ *
+ * Mirrors the school's paper sheet: Assignment /30 (four skills, 7.5 each),
+ * Mock test /10, Mock exam /60 (four skills, 15 each). The result report is
+ * computed from these. See src/lib/score-sheet.ts.
+ *
+ * `report` is the frozen copy the student sees. It is written only when a tutor
+ * or admin SENDS the report, so marks can be corrected without the document in
+ * the student's hand changing under them until it is sent again.
+ */
+model ScoreSheet {
+  id        String  @id @default(cuid())
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  level     String
+
+  assignmentWriting   Float?
+  assignmentReading   Float?
+  assignmentSpeaking  Float?
+  assignmentListening Float?
+  mockTest            Float?
+  examWriting         Float?
+  examReading         Float?
+  examSpeaking        Float?
+  examListening       Float?
+
+  /// Lecturer who last wrote a mark.
+  lecturerId String?
+
+  report         Json?
+  reportSentAt   DateTime?
+  reportSentById String?
+  /// Set when the student dismisses or opens Becca's "your result is ready".
+  reportSeenAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  /// Tenant that owns this row. See src/lib/tenant/registry.ts.
+  tenantId  String?
+  tenantRef Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, level])
+  @@index([tenantId])
+}
+
 model Certificate {
   id        String  @id @default(cuid())
   studentId String

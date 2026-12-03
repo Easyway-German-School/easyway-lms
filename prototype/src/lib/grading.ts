@@ -10,21 +10,14 @@
 export const PASS_MARK = 60;
 
 /**
- * The whole vocabulary of things a tutor can put a mark against, and how
- * heavily each one pulls on a student's average.
+ * The kinds of coursework mark a Grade row can carry.
  *
- * ONE list, ONE weight map, ONE home. These strings are written into
- * `Grade.type` by the mark-entry grid and read straight back as the
- * gradebook's columns, the results page's skills, and the certificate's
- * average — so a type that is not in this list is a mark nothing downstream
- * can see, and a weight that lives in a second copy is a weight that silently
- * stops applying. `lecturer-roster.ts` re-exports these rather than keeping
+ * The four skills are the spine of a language course and are what the tutor's
+ * gradebook produces (see lib/score-sheet.ts). classwork / quiz / mock exam are
+ * older kinds still found on existing rows.
+ *
+ * ONE list, ONE home. `lecturer-roster.ts` re-exports these rather than keeping
  * its own copy.
- *
- * The four skills are the spine of a language course and each counts once. A
- * quiz is a quick check and counts for less; a mock exam is a dress rehearsal
- * for the real sitting and counts for more. A weight only ever applies when a
- * mark of that type actually exists — an unmarked mock does not drag anything.
  */
 export const REQUIRED_ASSESSMENT_TYPES = [
   "writing",
@@ -42,16 +35,6 @@ export const ASSESSMENT_TYPES = [
 
 export type AssessmentType = (typeof ASSESSMENT_TYPES)[number];
 
-export const ASSESSMENT_WEIGHTS: Record<AssessmentType, number> = {
-  writing: 1,
-  reading: 1,
-  speaking: 1,
-  listening: 1,
-  classwork: 1,
-  quiz: 0.75,
-  "mock exam": 1.75,
-};
-
 export function isAssessmentType(value: unknown): value is AssessmentType {
   return typeof value === "string" && (ASSESSMENT_TYPES as readonly string[]).includes(value);
 }
@@ -60,33 +43,23 @@ export function isRequiredAssessmentType(value: unknown): value is (typeof REQUI
   return typeof value === "string" && (REQUIRED_ASSESSMENT_TYPES as readonly string[]).includes(value);
 }
 
-/** The weight for a type, defaulting to 1 for anything not in the map. */
-export function weightFor(type: string): number {
-  return (ASSESSMENT_WEIGHTS as Record<string, number>)[type] ?? 1;
-}
-
 /**
- * A student's coursework average, weighted by assessment type.
+ * A student's coursework average: a plain mean, nothing weighted.
  *
- * Pass ONE mark per type — the latest, if a type has been marked more than
- * once — so a tutor who marks speaking every week does not swamp a student's
- * average with speaking. Exam sittings are NOT coursework and must be filtered
- * out before calling this: they are reported on their own, against the pass
- * mark, never averaged in. Returns null when there is nothing to average, so
- * "not marked yet" never renders as a zero.
+ * Pass ONE mark per type (the latest). Once a student has any of the four core
+ * skills, ONLY those count: they are the school's official result, and the
+ * average must equal the total printed on the result report. A student with no
+ * skill marks yet is averaged over whatever they do have. Exam sittings are NOT
+ * coursework and must be filtered out before calling this. Returns null when
+ * there is nothing to average, so "not marked yet" never renders as a zero.
  */
-export function weightedCourseworkAverage(
+export function courseworkAverage(
   marks: ReadonlyArray<{ type: string; score: number }>,
 ): number | null {
-  if (marks.length === 0) return null;
-  let weighted = 0;
-  let weight = 0;
-  for (const mark of marks) {
-    const w = weightFor(mark.type);
-    weighted += mark.score * w;
-    weight += w;
-  }
-  return weight > 0 ? Math.round(weighted / weight) : null;
+  const core = marks.filter((mark) => isRequiredAssessmentType(mark.type));
+  const counted = core.length > 0 ? core : marks;
+  if (counted.length === 0) return null;
+  return Math.round(counted.reduce((sum, mark) => sum + mark.score, 0) / counted.length);
 }
 
 export function letterFor(score: number): string {

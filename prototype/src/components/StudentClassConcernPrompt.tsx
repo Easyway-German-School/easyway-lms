@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Mascot from "@/components/Mascot";
 import { MailIcon } from "@/components/icons";
+import { setMomentPreempted } from "@/lib/moment-queue";
 
 const RECIPIENT = "precious.okoro@easywaylanguageschool.com";
 const REMINDER_MS = 1000 * 60 * 60 * 24 * 3;
@@ -66,6 +67,13 @@ export default function StudentClassConcernPrompt({
       "This is a valid class or tutor concern. Please include specific dates, the tutor or class name, and clear facts so the school can follow up properly.",
     [],
   );
+
+  // This card is outside the popup queue, so it has to hold the queue back while
+  // it is up, or Becca's "your result is ready" opens on top of it.
+  useEffect(() => {
+    setMomentPreempted("class-concern", open);
+    return () => setMomentPreempted("class-concern", false);
+  }, [open]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
