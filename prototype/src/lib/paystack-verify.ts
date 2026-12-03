@@ -3,7 +3,7 @@ import { classifyPaymentTransaction, isReceivedPayment, RECEIVED_PAYMENT_STATUSE
 import { promoteIfNextLevelPayment } from "@/lib/promotion";
 import { reconcileTravelPackageStudent } from "@/lib/travel-package";
 import { safeJson } from "@/lib/safe-json";
-import { setTenantScope } from "@/lib/tenant/context";
+import { currentTenantId, maybeUnscoped, setTenantScope } from "@/lib/tenant/context";
 import { revealTutorAfterPayment } from "@/lib/tutor-reveal";
 import { guardedFetch } from "@/lib/guarded-fetch";
 import { notifyEnrolmentLetterIfSettled } from "@/lib/enrolment-letter-trigger";
@@ -555,7 +555,17 @@ export async function verifyPaystackTransaction(reference: string, fallbackStude
   // payment", about a charge Paystack had already confirmed.
   if (data?.data?.status === "success") {
     try {
-      await persistPaystackTransaction(data.data, fallbackStudentId);
+      // The verify route and /enrollment/success carry no school: the student
+      // comes back from Paystack with only a reference. Without this, looking up
+      // who paid was refused by tenant isolation, so only the webhook ever
+      // recorded money. Same arrangement as the webhook: find the student
+      // unscoped, then persist pins their school before writing anything. A
+      // caller that is already inside a school (the admin repair) stays there.
+      await maybeUnscoped(
+        currentTenantId() === null,
+        "a Paystack reference carries no tenant; the student it names identifies the school",
+        () => persistPaystackTransaction(data.data, fallbackStudentId),
+      );
     } catch (error) {
       console.error("Paystack verify: charge confirmed but could not be recorded", { reference, error });
       return {
