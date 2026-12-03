@@ -433,22 +433,22 @@ export default function ScoreGradebook({ api, canEdit }: { api: string; canEdit:
           <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a student" className={`${FIELD} w-full pl-9`} />
         </label>
-        <div className="flex flex-wrap gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
           {branches.length > 1 && (
-            <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" className={`${FIELD} flex-1`}>
+            <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label="Branch" className={`${FIELD} w-full sm:w-auto`}>
               <option value="all">All branches</option>
               {branches.map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
           )}
-          <select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Level" className={`${FIELD} flex-1`}>
+          <select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Level" className={`${FIELD} w-full sm:w-auto`}>
             <option value="all">All levels</option>
             {levels.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
-          <select value={batch} onChange={(e) => setBatch(e.target.value)} aria-label="Batch" className={`${FIELD} flex-1`}>
+          <select value={batch} onChange={(e) => setBatch(e.target.value)} aria-label="Batch" className={`${FIELD} w-full sm:w-auto`}>
             <option value="all">All batches</option>
             {batches.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} aria-label="Status" className={`${FIELD} flex-1`}>
+          <select value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} aria-label="Status" className={`${FIELD} w-full sm:w-auto`}>
             <option value="all">Everyone</option>
             <option value="ready">Ready to send</option>
             <option value="missing">Marks missing</option>
