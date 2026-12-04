@@ -1,4 +1,5 @@
 import bcryptjs from "bcryptjs";
+import { attendanceHalves } from "@/lib/attendance-half";
 import { prisma } from "@/lib/prisma";
 import type { AdminContext, Capability } from "@/lib/admin-roles";
 import type { ToolSpec } from "@/lib/ollama";
@@ -541,12 +542,14 @@ export const ASSISTANT_ACTIONS: AssistantAction[] = [
       const present = status === "present" || status === "late";
 
       let marked = 0;
+      const halfFor = await attendanceHalves(studentIds, date);
       for (const studentId of studentIds) {
-        // Upsert on the [studentId, date] unique key: re-running a confirmed
-        // plan corrects the same rows rather than failing halfway through.
+        // Upsert on the unique key: re-running a confirmed plan corrects the
+        // same rows rather than failing halfway through.
+        const deliveryHalf = halfFor(studentId);
         await prisma.attendance.upsert({
-          where: { studentId_date: { studentId, date } },
-          create: { studentId, date, status, present, notes: "Marked by the assistant" },
+          where: { studentId_date_deliveryHalf: { studentId, date, deliveryHalf } },
+          create: { studentId, date, deliveryHalf, status, present, notes: "Marked by the assistant" },
           update: { status, present },
         });
         marked += 1;

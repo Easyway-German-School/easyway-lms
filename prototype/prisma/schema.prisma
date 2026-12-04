@@ -2785,6 +2785,14 @@ model Attendance {
   status  String   @default("present") // present, absent, late, excused
   notes   String?
 
+  /// Which half of the day this mark belongs to: campus | online. Hybrid
+  /// students have two tutors who may both teach on the same date. Always set it
+  /// through src/lib/attendance-half.ts.
+  deliveryHalf String @default("campus")
+
+  /// Tutor who last wrote this row. Not written yet.
+  markedById String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2792,7 +2800,8 @@ model Attendance {
   tenantId  String?
   tenantRef Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  @@unique([studentId, date])
+  @@unique([studentId, date, deliveryHalf])
+  @@index([studentId, date])
   @@index([tenantId])
 }
 

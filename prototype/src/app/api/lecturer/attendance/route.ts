@@ -13,6 +13,7 @@ import { classesHaveBegun, explicitStatus } from '@/lib/attendance-guard';
 import { readIntakeStartDayOverrides } from '@/lib/intake-server';
 import { attributeTutorAction, tutorPhrase } from '@/lib/tutor-attribution';
 import { batchOfAdmission } from '@/lib/class-batch';
+import { attendanceHalves } from '@/lib/attendance-half';
 
 export async function GET(req: NextRequest) {
   try {
@@ -273,6 +274,7 @@ export async function POST(req: NextRequest) {
 
     let saved = 0;
     let cleared = 0;
+    const halfFor = await attendanceHalves(writes.map((write) => write.studentId), day);
     await prisma.$transaction(async (tx) => {
       for (const write of writes) {
         if (write.kind === 'clear') {
@@ -283,8 +285,9 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
+        const deliveryHalf = halfFor(write.studentId);
         await tx.attendance.upsert({
-          where: { studentId_date: { studentId: write.studentId, date: day } },
+          where: { studentId_date_deliveryHalf: { studentId: write.studentId, date: day, deliveryHalf } },
           update: {
             present: write.present,
             status: write.status,
@@ -294,6 +297,7 @@ export async function POST(req: NextRequest) {
           create: {
             studentId: write.studentId,
             date: day,
+            deliveryHalf,
             present: write.present,
             status: write.status,
             classId: cls?.id ?? null,
