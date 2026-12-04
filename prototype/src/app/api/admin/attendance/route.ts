@@ -1,3 +1,4 @@
+import { attendanceHalves } from "@/lib/attendance-half";
 import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCapability } from "@/lib/admin-roles";
@@ -97,10 +98,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const halfFor = await attendanceHalves([studentId], new Date(date));
     const attendance = await prisma.attendance.create({
       data: {
         studentId,
         date: new Date(date),
+        deliveryHalf: halfFor(studentId),
         status: chosen,
         present: chosen !== "absent",
         notes,
