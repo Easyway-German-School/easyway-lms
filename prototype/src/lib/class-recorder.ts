@@ -163,6 +163,15 @@ export async function ensureRecordingStarted(input: StartRecordingInput): Promis
       }
       console.warn("Recorder unavailable for", input.roomName, "— falling back to LiveKit Egress");
       await announceFallback(input);
+    } else if (recordingBackend() === "recorder-only") {
+      // recorder-only must mean "LiveKit is NEVER paid for this", full stop — not merely "usually not", which is
+      // all the branch above guarantees. `recorderSelected()` can read false for reasons that have nothing to do
+      // with the office's choice (RECORDER_FLEET unset, a malformed RECORDER_SHARED_SECRET, a bad RECORDER_URL),
+      // and without this guard that silently fell through to the code below and paid LiveKit for every class —
+      // which is exactly what ran up ~$59 of LiveKit Egress over 2026-12-01 to 12-03 before anyone noticed.
+      console.error("recorder-only is set but our recorder was not selected — refusing to fall back to LiveKit for", input.roomName);
+      await announceNotRecorded(input, { allow: false, reason: "policy-never", detail: "our recorder is not configured correctly (RECORDER_FLEET/RECORDER_SHARED_SECRET/RECORDER_URL) and LiveKit recording is switched off" });
+      return null;
     }
 
     const variant = recordingVariant();
