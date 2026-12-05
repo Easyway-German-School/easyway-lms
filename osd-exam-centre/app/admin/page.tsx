@@ -70,7 +70,18 @@ type Booking = {
   registrationLinkSentAt: string | null;
 };
 
-type Filter = "action" | "waiting" | "examWaiting" | "panthexaSent" | "active" | "cancelled" | "leads" | "all";
+type Filter =
+  | "action"
+  | "waiting"
+  | "examWaiting"
+  | "panthexaSent"
+  | "paid"
+  | "pendingPayment"
+  | "documentsApproved"
+  | "active"
+  | "cancelled"
+  | "leads"
+  | "all";
 
 const STEP_LABEL: Record<string, string> = {
   booking_received: "Booking received (A + invoice)",
@@ -124,6 +135,15 @@ function isWaitingForExam(b: Booking): boolean {
 }
 function hasPanthexaLinkSent(b: Booking): boolean {
   return isLiveBooking(b) && Boolean(b.registrationLinkSentAt);
+}
+function isPaid(b: Booking): boolean {
+  return isLiveBooking(b) && b.paymentStatus === "paid";
+}
+function isPendingPayment(b: Booking): boolean {
+  return isLiveBooking(b) && (b.paymentStatus === "unpaid" || b.paymentStatus === "pending_verification");
+}
+function hasDocumentsApproved(b: Booking): boolean {
+  return isLiveBooking(b) && b.documentStatus === "approved";
 }
 
 /** Office-side version of the same candidate upload flow — for a walk-in or Panthexa candidate
@@ -209,6 +229,9 @@ export default function AdminDashboard() {
     waiting: bookings.filter((b) => isLiveBooking(b) && b.derived.tone === "waiting").length,
     examWaiting: bookings.filter(isWaitingForExam).length,
     panthexaSent: bookings.filter(hasPanthexaLinkSent).length,
+    paid: bookings.filter(isPaid).length,
+    pendingPayment: bookings.filter(isPendingPayment).length,
+    documentsApproved: bookings.filter(hasDocumentsApproved).length,
     active: bookings.filter((b) => isLiveBooking(b)).length,
     cancelled: bookings.filter((b) => isCancelledBooking(b)).length,
     leads: bookings.filter((b) => isLiveBooking(b) && b.prepInterestAt).length,
@@ -224,6 +247,9 @@ export default function AdminDashboard() {
       if (filter === "waiting") return isLiveBooking(b) && b.derived.tone === "waiting";
       if (filter === "examWaiting") return isWaitingForExam(b);
       if (filter === "panthexaSent") return hasPanthexaLinkSent(b);
+      if (filter === "paid") return isPaid(b);
+      if (filter === "pendingPayment") return isPendingPayment(b);
+      if (filter === "documentsApproved") return hasDocumentsApproved(b);
       if (filter === "active") return isLiveBooking(b);
       if (filter === "cancelled") return isCancelledBooking(b);
       if (filter === "leads") return isLiveBooking(b) && Boolean(b.prepInterestAt);
@@ -234,6 +260,9 @@ export default function AdminDashboard() {
   const tabs: { key: Filter; label: string }[] = [
     { key: "action", label: "Needs the office" },
     { key: "waiting", label: "Waiting on candidate" },
+    { key: "pendingPayment", label: "Pending payment" },
+    { key: "paid", label: "Paid" },
+    { key: "documentsApproved", label: "Document approved" },
     { key: "examWaiting", label: "Waiting for Exam" },
     { key: "panthexaSent", label: "Panthexa link sent" },
     { key: "active", label: "Active candidates" },
