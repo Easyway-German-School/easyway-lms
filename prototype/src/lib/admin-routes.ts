@@ -25,6 +25,9 @@ const AREA_CAPABILITIES: Array<{ prefix: string; capability: Capability }> = [
   // `growth`, not `students`, so a rep's account doesn't also pick up the
   // rest of the student record.
   { prefix: "/admin/growth", capability: "growth" },
+  // The Rewind campaign monitor — who shared their card, same desk that
+  // owns the rest of the marketing/virality pipeline.
+  { prefix: "/admin/campaigns", capability: "growth" },
   // An influencer's own dashboard — their code, their sign-ups, their payout
   // ledger. Gated on its own capability so it carries nothing else `growth`
   // or `payments` would otherwise pull in.

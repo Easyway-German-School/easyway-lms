@@ -54,6 +54,7 @@ import {
   SearchIcon,
   SendIcon,
   ShieldIcon,
+  SparklesIcon,
   TicketIcon,
   KeyIcon,
   TrendingUpIcon,
@@ -109,6 +110,9 @@ const navItems: NavItem[] = [
   // and the pipeline notes/stage changes. Separate capability (`growth`)
   // because a rep should see this without seeing the rest of Academics.
   { label: 'Growth Desk', href: '/admin/growth', icon: <TrendingUpIcon />, group: 'Academics' },
+  // Who reached their EasyWay Rewind card, who actually shared it, and what
+  // it said — see RewindEvent.
+  { label: 'Rewind campaign', href: '/admin/campaigns/rewind', icon: <SparklesIcon />, group: 'Academics' },
   // An influencer's own view of their own code, sign-ups and payouts —
   // separate capability (`influencer`) so it carries nothing else this group
   // would otherwise pull in.
