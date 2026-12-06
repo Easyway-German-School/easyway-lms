@@ -22,6 +22,7 @@ import {
   PulseIcon,
   ResultsIcon,
   ShieldIcon,
+  SparklesIcon,
   UnlockIcon,
   WalletIcon,
 } from "@/components/icons";
@@ -1296,6 +1297,13 @@ export default function StudentDossierPage() {
             >
               <EyeIcon className="h-3.5 w-3.5" />
               Remote view
+            </Link>
+            <Link
+              href={`/admin/students/${id}/intelligence`}
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] px-4 py-2 text-sm font-semibold transition hover:bg-[var(--surface)]"
+            >
+              <SparklesIcon className="h-3.5 w-3.5" />
+              Pattern
             </Link>
             <Link
               href={`/admin/students/${id}/sheet`}
