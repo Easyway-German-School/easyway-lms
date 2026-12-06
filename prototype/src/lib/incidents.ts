@@ -21,6 +21,7 @@
  */
 
 import { BreakerOpenError, BulkheadFullError, createBulkhead, createCircuitBreaker } from "@/lib/resilience";
+import { KIND } from "@/lib/notification-kinds";
 
 export type IncidentKind = "error" | "complaint" | "drift" | "health";
 export type IncidentSource = "request" | "cron" | "client" | "feedback" | "invariant";
@@ -152,6 +153,17 @@ function higherSeverity(current: string, incoming: IncidentSeverity): IncidentSe
   return SEVERITY_WEIGHT[currentSeverity] >= SEVERITY_WEIGHT[incoming] ? currentSeverity : incoming;
 }
 
+/**
+ * A `fetch()`, deliberately not a direct `import("@/lib/notify")`.
+ *
+ * This file is reachable from instrumentation.ts (onRequestError), which Next
+ * also compiles for the edge runtime. A static import here drags notify.ts ->
+ * push.ts -> web-push -> Node builtins into that shared edge-constrained
+ * bundle, which `next dev --webpack` fails to resolve — every request 500s
+ * until restart. Posting to a plain API route keeps that import inside the
+ * route's own, separately-bundled, Node-runtime compile instead. See
+ * project-dev-server-webpack-push-bundling-bug in memory.
+ */
 async function notifyMissionControl(
   input: IncidentInput,
   fingerprint: string,
@@ -160,18 +172,26 @@ async function notifyMissionControl(
   eventKey: string,
 ): Promise<void> {
   if (severity !== "high" && severity !== "critical") return;
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return; // no shared secret configured — nothing safe to call
+
   try {
-    const { KIND, notify } = await import("@/lib/notify");
-    await notify({
-      to: { audience: "admin", capability: "security" },
-      kind: KIND.missionControlIncident,
-      severity: severity === "critical" ? "critical" : "warning",
-      title: `${severity === "critical" ? "Critical" : "High"} Mission Control incident`,
-      message: `${input.kind} incident on ${input.route ?? "the platform"}: ${message.slice(0, 180)}`,
-      link: "/admin/developer",
-      dedupeKey: `mission-control:${fingerprint}:${eventKey}`,
-      push: true,
-      email: false,
+    const base = (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || "http://localhost:3000").replace(/\/$/, "");
+    await fetch(`${base}/api/internal/mission-control-notify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
+      body: JSON.stringify({
+        to: { audience: "admin", capability: "security" },
+        kind: KIND.missionControlIncident,
+        severity: severity === "critical" ? "critical" : "warning",
+        title: `${severity === "critical" ? "Critical" : "High"} Mission Control incident`,
+        message: `${input.kind} incident on ${input.route ?? "the platform"}: ${message.slice(0, 180)}`,
+        link: "/admin/developer",
+        dedupeKey: `mission-control:${fingerprint}:${eventKey}`,
+        push: true,
+        email: false,
+      }),
+      signal: AbortSignal.timeout(4000),
     });
   } catch (error) {
     console.warn("[incidents] could not notify Mission Control admins:", error);
