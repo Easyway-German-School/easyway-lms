@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useConfirmedSession as useSession } from "@/lib/useConfirmedSession";
 import BrandLoader from "@/components/BrandLoader";
 import RewindExperience from "@/components/rewind/RewindExperience";
@@ -9,10 +10,12 @@ import type { RewindData } from "@/lib/rewind";
 
 export default function RewindPage() {
   const { status } = useSession();
+  const router = useRouter();
   const [data, setData] = useState<RewindData | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (status === "unauthenticated") router.push("/auth/signin");
     if (status !== "authenticated") return;
     let cancelled = false;
     void fetch("/api/rewind", { credentials: "include", cache: "no-store" })
@@ -26,9 +29,9 @@ export default function RewindPage() {
     return () => {
       cancelled = true;
     };
-  }, [status]);
+  }, [status, router]);
 
-  if (status === "loading" || (!data && !error)) {
+  if (status === "loading" || status === "unauthenticated" || (!data && !error)) {
     return (
       <div className="flex h-dvh items-center justify-center bg-[#0b0b0c]">
         <BrandLoader />
