@@ -3,26 +3,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import UnlockGame from "./UnlockGame";
-import {
-  BookOpenIcon,
-  ClockIcon,
-  CommunityIcon,
-  FlameIcon,
-  RefreshIcon,
-  ShieldIcon,
-  SparklesIcon,
-} from "@/components/icons";
+import { ARCHETYPE_ICONS, RewindPosterCard } from "./RewindPosterCard";
 import type { RewindData } from "@/lib/rewind";
-
-const ARCHETYPE_ICONS = {
-  flame: FlameIcon,
-  clock: ClockIcon,
-  sparkles: SparklesIcon,
-  refresh: RefreshIcon,
-  book: BookOpenIcon,
-  community: CommunityIcon,
-  shield: ShieldIcon,
-} as const;
 
 const AUTOPLAY_MS = 4800;
 
@@ -163,9 +145,22 @@ function buildSlides(): Slide[] {
   ];
 }
 
+/** Best-effort: the office finding out about a share a beat late is fine; a failed track() must never block the share itself. */
+function trackRewind(kind: "generated" | "shared", method?: "native" | "copy") {
+  void fetch("/api/rewind/track", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, method }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 function ShareCard({ data }: { data: RewindData }) {
   const [shared, setShared] = useState(false);
-  const Icon = ARCHETYPE_ICONS[data.archetype.icon];
+
+  useEffect(() => {
+    trackRewind("generated");
+  }, []);
 
   async function share() {
     const shareData = {
@@ -176,6 +171,7 @@ function ShareCard({ data }: { data: RewindData }) {
       try {
         await navigator.share(shareData);
         setShared(true);
+        trackRewind("shared", "native");
         return;
       } catch {
         return;
@@ -184,6 +180,7 @@ function ShareCard({ data }: { data: RewindData }) {
     try {
       await navigator.clipboard.writeText(shareData.text);
       setShared(true);
+      trackRewind("shared", "copy");
     } catch {
       setShared(false);
     }
@@ -192,44 +189,7 @@ function ShareCard({ data }: { data: RewindData }) {
   return (
     <div className="flex flex-col items-center gap-5">
       <Eyebrow>Your card, ready to post</Eyebrow>
-      <div
-        className="relative mx-auto flex w-[220px] flex-col justify-between overflow-hidden rounded-[22px] border border-white/10 p-4 text-left text-white shadow-2xl"
-        style={{
-          aspectRatio: "9/16",
-          background:
-            "radial-gradient(120% 70% at 15% 0%, rgba(255,122,26,.35), transparent 55%), linear-gradient(185deg,#1a1410,#0a0809 70%)",
-        }}
-      >
-        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.1em] opacity-85">
-          <span className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" /> EasyWay
-          </span>
-          <span>{data.year}</span>
-        </div>
-        <div>
-          <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--accent)]">
-            <Icon className="h-3.5 w-3.5" /> {data.archetype.label}
-          </div>
-          <h3 className="text-lg font-bold leading-tight">{data.cardTagline}</h3>
-          <p className="mt-1 text-[11px] opacity-75">
-            {data.classesCount} {data.classesLabel} · {data.streakDays}-day streak
-          </p>
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-white/10 bg-white/5 p-2">
-              <b className="block text-base font-extrabold">{data.hours}h</b>
-              <small className="text-[8px] uppercase tracking-wide opacity-70">studied</small>
-            </div>
-            <div className="rounded-lg border border-white/10 bg-white/5 p-2">
-              <b className="block text-base font-extrabold">{data.percentTop ? `Top ${data.percentTop}%` : "—"}</b>
-              <small className="text-[8px] uppercase tracking-wide opacity-70">{data.percentScope}</small>
-            </div>
-          </div>
-        </div>
-        <div className="flex justify-between text-[9px] opacity-60">
-          <span>easywaylms.com</span>
-          <span>world-class</span>
-        </div>
-      </div>
+      <RewindPosterCard data={data} />
 
       <div className="flex gap-2.5">
         <button
@@ -248,6 +208,7 @@ function ShareCard({ data }: { data: RewindData }) {
                 `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year. #EasyWayRewind`,
               );
               setShared(true);
+              trackRewind("shared", "copy");
             } catch {
               /* clipboard unavailable — nothing to fall back to here */
             }

@@ -76,6 +76,8 @@ export const KIND = {
   influencerHelpRequest: "influencer.help_request",
   /** A high/critical Mission Control incident appeared, escalated, or regressed. */
   missionControlIncident: "mission_control.incident",
+  /** Someone actually shared their EasyWay Rewind card — the campaign's own virality signal. See /api/rewind/track. */
+  rewindShared: "rewind.shared",
   /** Mission Control's auto-heal: this student's screen stopped checking in while stale; a nudge to reopen the app. See src/lib/auto-heal.ts. */
   portalResync: "portal.resync",
   /** A student asked the office for help, or wrote back on a thread. */

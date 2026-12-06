@@ -132,6 +132,7 @@ export const TENANT_OWNED_MODELS = [
   "BetaFeedback",
   "LearnerUsageEvent",
   "LearnerBehaviourProfile",
+  "RewindEvent",
   /**
    * Campus: who is online, who asked whom to play, duel results and the coin ledger.
    * Every one of these names a student, and presence in particular is a live "who is
