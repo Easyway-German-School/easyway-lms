@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { deliveryModeLabel, goLiveKeyFor, groupByClass } from "@/lib/lecturer-class-groups";
 import { programmeLabel } from "@/lib/programme-type";
-import { BroadcastIcon } from "@/components/icons";
+import { BroadcastIcon, SparklesIcon } from "@/components/icons";
 
 export type LecturerStudent = {
   id: string;
@@ -90,6 +90,90 @@ function ModeBadge({ mode }: { mode: string | null }) {
   );
 }
 
+type StudentInsights = {
+  archetype: { key: string; label: string; blurb: string; tone: "good" | "bad" | "warn" | "neutral" };
+  summary: string;
+  engagementScore: number;
+  riskScore: number;
+  daysSinceSeen: number | null;
+  goodHoursToReach: string[];
+  skills: Array<{ skill: string; mastery: number | null; attempts: number }>;
+  weakestSkill: string | null;
+};
+
+const TONE_CLASSES: Record<string, string> = {
+  good: "bg-emerald-500/10 text-emerald-700",
+  bad: "bg-rose-500/10 text-rose-700",
+  warn: "bg-amber-500/15 text-amber-800",
+  neutral: "bg-[var(--accent-soft)] text-[var(--accent)]",
+};
+
+function InsightsPanel({ studentId }: { studentId: string }) {
+  const [insights, setInsights] = useState<StudentInsights | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setInsights(null);
+    setFailed(false);
+    void fetch(`/api/lecturer/students/${studentId}/insights`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((body) => {
+        if (!cancelled) setInsights(body as StudentInsights);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId]);
+
+  if (failed) return null;
+  if (!insights) {
+    return <p className="mt-4 text-xs text-[var(--muted)]">Reading how this student actually studies…</p>;
+  }
+
+  return (
+    <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+        <SparklesIcon className="h-3.5 w-3.5 text-[var(--accent)]" />
+        How they actually study
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${TONE_CLASSES[insights.archetype.tone]}`}>
+          {insights.archetype.label}
+        </span>
+        {insights.goodHoursToReach.length > 0 ? (
+          <span className="text-xs text-[var(--muted)]">
+            Best time to reach them: {insights.goodHoursToReach.join(", ")}
+          </span>
+        ) : null}
+      </div>
+      <p className="mt-2 text-sm text-[var(--foreground)]">{insights.summary}</p>
+
+      {insights.skills.some((row) => row.attempts > 0) ? (
+        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+          {insights.skills
+            .filter((row) => row.attempts > 0)
+            .map((row) => (
+              <div key={row.skill} className="flex items-center justify-between gap-2">
+                <span
+                  className={`text-xs capitalize ${
+                    row.skill === insights.weakestSkill ? "font-semibold text-amber-700" : "text-[var(--muted)]"
+                  }`}
+                >
+                  {row.skill}
+                </span>
+                <span className="text-xs font-medium text-[var(--foreground)]">{Math.round(row.mastery ?? 0)}</span>
+              </div>
+            ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function DetailPanel({ student }: { student: LecturerStudent }) {
   // `capitalize` is opt-in per row. Applied to the whole list it title-cased
   // email addresses into things like "Jasonoamen@Gmail.Com".
@@ -148,6 +232,8 @@ function DetailPanel({ student }: { student: LecturerStudent }) {
           </div>
         ))}
       </dl>
+
+      <InsightsPanel studentId={student.id} />
     </div>
   );
 }
