@@ -31,11 +31,11 @@ export const onRequestError: Instrumentation.onRequestError = async (
    * compiles `/instrumentation`, that compile fails, and every request after
    * it 500s until the server restarts.
    *
-   * The actual fix needs capture-error's push-notification step to stop
-   * being statically reachable from this file at all — e.g. have it POST to
-   * an internal route instead of importing notify.ts/push.ts directly, the
-   * same shape Next's own docs use for onRequestError. Tracked separately;
-   * not attempted here.
+   * Fixed: incidents.ts's notifyMissionControl() now POSTs to
+   * /api/internal/mission-control-notify instead of importing notify.ts/
+   * push.ts directly, the same shape Next's own docs use for onRequestError.
+   * That route is its own separately-bundled, Node-runtime compile, so
+   * web-push never enters this shared instrumentation bundle at all.
    */
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 

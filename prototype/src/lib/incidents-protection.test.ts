@@ -5,15 +5,11 @@ const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
-  notify: vi.fn(),
+  fetch: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   guardedPrisma: { incident: mocks },
-}));
-vi.mock("@/lib/notify", () => ({
-  KIND: { missionControlIncident: "mission_control.incident" },
-  notify: mocks.notify,
 }));
 
 import { _resetThrottle, recordIncident, shouldEscalateLiveConnect } from "./incidents";
@@ -29,11 +25,16 @@ describe("the incident recorder protects a failing database instead of piling on
     vi.setSystemTime(new Date("2026-09-20T10:00:00Z"));
     _resetThrottle();
     Object.values(mocks).forEach((m) => m.mockReset());
+    process.env.CRON_SECRET = "test-secret";
+    mocks.fetch.mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mocks.fetch);
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete process.env.CRON_SECRET;
     vi.restoreAllMocks();
   });
 
@@ -78,6 +79,17 @@ describe("live connection incident alerting", () => {
     message: "student could not connect to the live classroom after direct and relay attempts",
   };
 
+  beforeEach(() => {
+    Object.values(mocks).forEach((m) => m.mockReset());
+    process.env.CRON_SECRET = "test-secret";
+    mocks.fetch.mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mocks.fetch);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.CRON_SECRET;
+  });
+
   it("escalates only when repeated failures reach the alert threshold", () => {
     expect(shouldEscalateLiveConnect(liveFailure, 4)).toBe(false);
     expect(shouldEscalateLiveConnect(liveFailure, 5)).toBe(true);
@@ -91,7 +103,6 @@ describe("live connection incident alerting", () => {
       .mockResolvedValue({ id: "incident-2", samples: [], occurrences: 1, severity: "medium", reopenedCount: 0 });
     mocks.create.mockResolvedValue({});
     mocks.update.mockResolvedValue({});
-    mocks.notify.mockResolvedValue({ sent: 1 });
 
     const input = {
       ...liveFailure,
@@ -104,6 +115,10 @@ describe("live connection incident alerting", () => {
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ occurrences: { increment: 4 }, severity: "high" }),
     }));
-    expect(mocks.notify).toHaveBeenCalledOnce();
+    expect(mocks.fetch).toHaveBeenCalledOnce();
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/internal/mission-control-notify"),
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });
