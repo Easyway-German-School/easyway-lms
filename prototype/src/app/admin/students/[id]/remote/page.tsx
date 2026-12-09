@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 
 import AdminShell from "@/components/AdminShell";
 import { naira } from "@/lib/finance/receivables";
+import { RewindPosterCard } from "@/components/rewind/RewindPosterCard";
+import type { RewindData } from "@/lib/rewind";
 import {
   AlertIcon,
   BellIcon,
@@ -14,6 +16,7 @@ import {
   LockIcon,
   RefreshIcon,
   ShieldIcon,
+  SparklesIcon,
   UnlockIcon,
 } from "@/components/icons";
 
@@ -93,6 +96,7 @@ type Remote = {
     signals: { hourHistogram: number[]; currentStreak: number; longestStreak: number; totalMinutes: number };
   } | null;
   optedOut: boolean;
+  rewind: { card: RewindData; source: "shared" | "generated" | "live"; method: string | null; at: string | null } | null;
   trail: Array<{
     id: string;
     area: string;
@@ -517,6 +521,26 @@ export default function RemoteViewPage() {
             </div>
           )}
         </section>
+
+        {/* ---- Their Rewind card ---------------------------------------- */}
+        {data.rewind ? (
+          <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              <SparklesIcon className="h-5 w-5 text-[var(--accent)]" />
+              Their Rewind card
+            </h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              {data.rewind.source === "shared"
+                ? `What they actually put out ${ago(data.rewind.at)}${data.rewind.method ? ` (via ${data.rewind.method})` : ""} — a frozen copy of the real share.`
+                : data.rewind.source === "generated"
+                  ? `What they reached ${ago(data.rewind.at)} but haven't shared yet — a frozen copy of that moment.`
+                  : "They haven't opened Rewind yet, so this is a live preview of what their card would say today — not something they have seen."}
+            </p>
+            <div className="mt-5 flex justify-center">
+              <RewindPosterCard data={data.rewind.card} />
+            </div>
+          </section>
+        ) : null}
 
         {/* ---- How they learn ------------------------------------------ */}
         {data.optedOut ? (

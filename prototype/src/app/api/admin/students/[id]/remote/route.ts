@@ -10,6 +10,7 @@ import { accessFromStudent } from "@/lib/student-access";
 import { planStatusForStudent, planSuppressesLock } from "@/lib/payment-plans";
 import { profileFor } from "@/lib/learner-intelligence";
 import { hourLabel } from "@/lib/learner-signals";
+import { getRewindData, type RewindData } from "@/lib/rewind";
 
 /**
  * REMOTE VIEW — looking over one student's shoulder, without becoming them.
@@ -223,6 +224,37 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   });
 
   const behaviour = student.user.analyticsOptOutAt ? null : await profileFor(student.user.id, name);
+
+  /**
+   * Their Rewind card, the same way the campaign monitor shows it: a real
+   * share wins (it's what actually went out), then a real generation (what
+   * they reached but never shared), then — if they have never opened Rewind
+   * at all — a live recomputation, so the office can still see what their
+   * card would look like today without that counting as them having seen it.
+   */
+  const rewindEvents = await prisma.rewindEvent.findMany({
+    where: { userId: student.user.id },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    select: { kind: true, method: true, snapshot: true, createdAt: true },
+  });
+  const sharedRewind = rewindEvents.find((event) => event.kind === "shared");
+  const generatedRewind = rewindEvents.find((event) => event.kind === "generated");
+  const chosenRewind = sharedRewind ?? generatedRewind ?? null;
+  const rewind = chosenRewind
+    ? {
+        card: chosenRewind.snapshot as RewindData,
+        source: chosenRewind.kind as "shared" | "generated",
+        method: chosenRewind.method,
+        at: chosenRewind.createdAt.toISOString(),
+      }
+    : {
+        card: student.user.analyticsOptOutAt ? null : await getRewindData(student.user.id, "student"),
+        source: "live" as const,
+        method: null,
+        at: null,
+      };
+
   const lastSeenAt = trail[0]?.occurredAt ?? null;
   const onlineNow = lastSeenAt ? now.getTime() - lastSeenAt.getTime() < ONLINE_WINDOW_MINUTES * 60000 : false;
 
@@ -337,6 +369,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         }
       : null,
     optedOut: Boolean(student.user.analyticsOptOutAt),
+    rewind: rewind.card ? rewind : null,
     trail: trail.map((row) => ({
       id: row.id,
       area: row.area,
