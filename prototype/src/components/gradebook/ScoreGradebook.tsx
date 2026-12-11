@@ -13,6 +13,7 @@ import {
   EXAM_SKILL_MAX,
   examTotal,
   maxFor,
+  MARK_FIELDS,
   missingCount,
   MOCK_TEST_MAX,
   parseMark,
@@ -55,16 +56,17 @@ const canSend = (status: SheetStatus) => status === "ready" || status === "chang
 function StatusChip({ row }: { row: SheetRow }) {
   const status = statusOf(row);
   const missing = missingCount(row.marks);
+  const total = MARK_FIELDS.length;
   const [label, tone] = {
-    empty: ["Not started", "bg-[var(--surface-alt)] text-[var(--muted)]"],
-    incomplete: [`${missing} missing`, "bg-amber-100 text-amber-800"],
-    ready: ["Ready to send", "bg-sky-100 text-sky-800"],
-    sent: ["Sent", "bg-emerald-100 text-emerald-800"],
-    changed: ["Changed, send again", "bg-orange-100 text-orange-800"],
+    empty: ["No marks typed yet", "text-[var(--muted)]"],
+    incomplete: [`${missing} of ${total} marks still empty`, "text-amber-800"],
+    ready: ["All marks in. Ready to send.", "text-sky-800"],
+    sent: ["Result already sent to the student", "text-emerald-700"],
+    changed: ["Marks changed. Send the result again.", "text-orange-800"],
   }[status];
   return (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${tone}`}>
-      {status === "sent" && <CheckIcon className="h-3 w-3" />}
+    <span className={`mt-0.5 block text-xs font-semibold leading-snug ${tone}`}>
+      {status === "sent" && <CheckIcon className="mr-1 inline h-3 w-3" />}
       {label}
     </span>
   );
@@ -329,7 +331,7 @@ export default function ScoreGradebook({ api, canEdit }: { api: string; canEdit:
       if (!res.ok) throw new Error(payload.error || "Sending did not work");
       await load();
       const parts = [`${payload.sent ?? 0} report${payload.sent === 1 ? "" : "s"} sent`];
-      if (payload.incomplete?.length) parts.push(`${payload.incomplete.length} skipped with marks missing`);
+      if (payload.incomplete?.length) parts.push(`${payload.incomplete.length} skipped, marks not finished`);
       if (payload.unchanged) parts.push(`${payload.unchanged} already up to date`);
       setNotice(`${parts.join(", ")}.`);
       if (payload.failed?.length) setError(`Could not send to: ${payload.failed.join(", ")}. Please try again.`);
@@ -451,7 +453,7 @@ export default function ScoreGradebook({ api, canEdit }: { api: string; canEdit:
           <select value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} aria-label="Status" className={`${FIELD} w-full sm:w-auto`}>
             <option value="all">Everyone</option>
             <option value="ready">Ready to send</option>
-            <option value="missing">Marks missing</option>
+            <option value="missing">Marks not finished</option>
             <option value="sent">Already sent</option>
           </select>
         </div>
@@ -646,7 +648,7 @@ export default function ScoreGradebook({ api, canEdit }: { api: string; canEdit:
           </p>
           {sendMissing.length > 0 && (
             <p className="mt-3 rounded-2xl bg-amber-100 px-4 py-3 text-sm text-amber-900">
-              <strong>{sendMissing.length} skipped, marks missing:</strong>{" "}
+              <strong>{sendMissing.length} skipped, marks not finished:</strong>{" "}
               {sendMissing.slice(0, 12).map((row) => row.name).join(", ")}
               {sendMissing.length > 12 ? ` and ${sendMissing.length - 12} more` : ""}
             </p>

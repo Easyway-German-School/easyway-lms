@@ -12,6 +12,7 @@ import { LEVELS } from "@/lib/levels";
 import PremiumPrivateClasses from "@/components/PremiumPrivateClasses";
 import TravelPackageShowcase from "@/components/TravelPackageShowcase";
 import { ArrowLeftIcon } from "@/components/icons";
+import { isExamPreparatoryPathway } from "@/lib/payment";
 
 /**
  * The tuition checkout.
@@ -132,6 +133,7 @@ function ProgramsPageInner() {
     student?.level && (LEVELS as readonly string[]).indexOf(student.level.toUpperCase()) > 0,
   );
   const showAsContinuing = forNextLevel || forRetake || isReturningLevel;
+  const examPrep = isExamPreparatoryPathway(student?.pathway);
   const [showUpsellPopup, setShowUpsellPopup] = useState(false);
 
   useEffect(() => {
@@ -161,7 +163,7 @@ function ProgramsPageInner() {
         });
 
         const alreadySeen = typeof window !== "undefined" && window.sessionStorage.getItem(UPSELL_SEEN_KEY);
-        if (!alreadySeen && classType !== "private" && !hasUnlockedClasses) {
+        if (!alreadySeen && classType !== "private" && !hasUnlockedClasses && !isExamPreparatoryPathway(data.pathway)) {
           setShowUpsellPopup(true);
         }
       } catch {
@@ -201,7 +203,9 @@ function ProgramsPageInner() {
             {forRetake ? "Repeat your current level" : showAsContinuing ? "Continue to your next level" : "Settle your tuition"}
           </h1>
           <p className="mt-4 max-w-2xl text-[var(--muted)]">
-            {forRetake
+            {examPrep
+              ? "Exam prep has one fee for your level, and it is paid in full. There is no part payment."
+              : forRetake
               ? "Choose to repeat your current level with a 30% tuition discount. Your price is calculated from your current branch and pathway."
               : showAsContinuing
               ? "You already have a pathway, a tutor and a class — this just pays for the level ahead."
@@ -210,9 +214,11 @@ function ProgramsPageInner() {
         </header>
 
         {/* The checkout comes first: it is the reason students land on this page. */}
-        {forRetake ? <RetakeCheckout /> : forNextLevel ? <NextLevelCheckout /> : <TuitionCheckout pathwayName={selected} />}
+        {forRetake ? <RetakeCheckout /> : forNextLevel ? <NextLevelCheckout /> : (
+          <TuitionCheckout pathwayName={examPrep ? student?.pathway || "Exam Preparatory" : selected} />
+        )}
 
-        {!showAsContinuing ? (
+        {!showAsContinuing && !examPrep ? (
           <section className="rounded-3xl bg-[var(--surface)] p-8 shadow-sm">
             <h2 className="text-2xl font-semibold">Choose your pathway</h2>
             <p className="mt-2 text-sm text-[var(--muted)]">
@@ -265,13 +271,15 @@ function ProgramsPageInner() {
             that are still true an hour later — an upsell isn't one of them.
             It belongs with the other "study more, differently" choices, here
             and on the payment lock screen for students who haven't paid yet. */}
-        <div id="private-upgrade" className="space-y-6">
-          {student ? <PremiumPrivateClasses student={student} /> : null}
-          {student ? <TravelPackageShowcase student={student} /> : null}
-        </div>
+        {!examPrep ? (
+          <div id="private-upgrade" className="space-y-6">
+            {student ? <PremiumPrivateClasses student={student} /> : null}
+            {student ? <TravelPackageShowcase student={student} /> : null}
+          </div>
+        ) : null}
       </div>
 
-      {showUpsellPopup && <PrivateUpsellPopup onExplore={exploreUpsellPopup} onDismiss={dismissUpsellPopup} />}
+      {showUpsellPopup && !examPrep && <PrivateUpsellPopup onExplore={exploreUpsellPopup} onDismiss={dismissUpsellPopup} />}
     </div>
   );
 }

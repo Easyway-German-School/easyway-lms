@@ -82,12 +82,19 @@ export function lockedStatus(facts: LockedFacts): { headline: string; whatUnlock
     };
   }
   if (facts.reason === "unpaid_deposit") {
+    const fullOnly = facts.tuitionFee > 0 && facts.requiredDeposit >= facts.tuitionFee;
     return {
-      headline: `Your ${facts.level} classroom is waiting on your deposit.`,
+      headline: fullOnly
+        ? `Your ${facts.level} classroom is waiting on the full tuition.`
+        : `Your ${facts.level} classroom is waiting on your deposit.`,
       whatUnlocks:
         facts.depositOutstanding > 0
-          ? `The deposit to start is ${naira(facts.requiredDeposit)}; ${naira(facts.depositOutstanding)} of it is still to pay${facts.totalPaid > 0 ? ` (you have paid ${naira(facts.totalPaid)} so far)` : ""}. Once it is in, your classroom opens straight away.`
-          : "Once your deposit is confirmed, your classroom opens straight away.",
+          ? fullOnly
+            ? `This fee is paid in full. ${naira(facts.depositOutstanding)} is still to pay${facts.totalPaid > 0 ? ` (you have paid ${naira(facts.totalPaid)} so far)` : ""}. Once it is in, your classroom opens straight away.`
+            : `The deposit to start is ${naira(facts.requiredDeposit)}; ${naira(facts.depositOutstanding)} of it is still to pay${facts.totalPaid > 0 ? ` (you have paid ${naira(facts.totalPaid)} so far)` : ""}. Once it is in, your classroom opens straight away.`
+          : fullOnly
+            ? "Once the full tuition is confirmed, your classroom opens straight away."
+            : "Once your deposit is confirmed, your classroom opens straight away.",
     };
   }
   return {

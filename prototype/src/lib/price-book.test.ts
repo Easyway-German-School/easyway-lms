@@ -112,7 +112,7 @@ suite("editing the price book changes every lookup with no code change", () => {
   it("Exam Preparatory's per-level ladder comes from the book", () => {
     setActivePriceBook(edited((b) => (b.examPrep.A1 = 105_000)));
     expect(tuitionFeeFor({ level: "A1", branch: "Lagos", pathway: "Exam Preparatory" })).toBe(105_000);
-    expect(requiredDepositFor({ level: "A1", branch: "Lagos", pathway: "Exam Preparatory" })).toBe(63_000);
+    expect(requiredDepositFor({ level: "A1", branch: "Lagos", pathway: "Exam Preparatory" })).toBe(105_000);
   });
 
   it("reverts to the defaults when the active book is reset", () => {

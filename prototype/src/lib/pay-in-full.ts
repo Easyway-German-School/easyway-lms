@@ -150,11 +150,19 @@ export function deriveFullPaymentOffer({
   fullPaidAt?: Date | string | null;
   now?: Date;
   sessionSlot?: string | null;
+  /**
+   * The amount that opens class. Omit it and the ordinary 60% is used.
+   * Exam prep passes the whole fee, so there is no smaller payment.
+   */
+  requiredDeposit?: number;
 }): FullPaymentOffer {
   const weeksOfTeaching = weeksOfTeachingFor(sessionSlot);
   const fee = Math.max(0, Math.round(Number(tuitionFee) || 0));
   const paid = Math.max(0, Math.round(Number(totalPaid) || 0));
-  const deposit = Math.round(fee * DEPOSIT_RATE);
+  const deposit =
+    requiredDeposit == null
+      ? Math.round(fee * DEPOSIT_RATE)
+      : Math.min(fee, Math.max(0, Math.round(Number(requiredDeposit) || 0)));
   const start = new Date(enrolledAt);
   const enrolMs = Number.isNaN(start.getTime()) ? now.getTime() : start.getTime();
 
@@ -236,7 +244,7 @@ export function paymentOptionsFor(offer: FullPaymentOffer, opts?: { now?: Date }
         clampToRange(offer.tuitionFee * 0.9 - offer.totalPaid),
       ]),
     ).filter((value) => value > customMin && value < customMax),
-    available: customMax > 0,
+    available: customMax > customMin,
   };
 
   return {
@@ -255,7 +263,8 @@ export function paymentOptionsFor(offer: FullPaymentOffer, opts?: { now?: Date }
       headline: `Part-payment — leaves ₦${(offer.tuitionFee - offer.requiredDeposit).toLocaleString()} owing`,
       subline: `Balance expected by ${dueDate}. Certificate stamped provisional until it is cleared, and reminders start after 14 days.`,
       recommended: false,
-      available: depositAmount > 0,
+      // A "part" that is the same naira as paying in full is not a part payment.
+      available: depositAmount > 0 && depositAmount < fullAmount,
     },
     custom,
     registrationFee: REGISTRATION_FEE,

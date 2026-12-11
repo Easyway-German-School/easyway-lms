@@ -1,5 +1,5 @@
 import bcryptjs from "bcryptjs";
-import { prisma, unguardedPrisma } from "@/lib/prisma";
+import { prisma, guardedPrisma, unguardedPrisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 
 import { requireCapability, scopedBranchIds } from "@/lib/admin-roles";
@@ -1184,34 +1184,43 @@ export async function PATCH(request: Request) {
     if (Object.keys(profileIncoming).length > 0) {
       const merged = mergeProfile(student.profile ?? {}, profileIncoming);
       /**
-       * Tenant stamp for a BRAND-NEW profile row only. The student's own
-       * tenant anchor is trusted ahead of the acting admin's session: an
-       * existing Student row's `tenantId` is guaranteed to reference a live
-       * Tenant (the FK held when the row was written), whereas a staff
-       * session can outlive the Tenant it names — a JWT issued before a
-       * database restore still carries the old id. Prisma then fails the
-       * implied connect on `create` with P2025 ("...depends on one or more
-       * records that were required but not found. Record not found") and the
-       * whole edit 500s over an optional column. So: resolve a candidate from
-       * the student first, confirm it still exists, and simply leave the
-       * column null when it does not — a tenant-backfill can set it later.
+       * Written through the unscoped client on purpose.
+       *
+       * The tenant filter adds the acting admin's school id to every upsert
+       * lookup. A profile saved before that column existed — or saved with a
+       * blank school id — does not match, and Prisma then throws P2025
+       * ("depends on one or more records that were required but were not
+       * found") instead of updating the row. The edit form dies on city,
+       * country or photo, which all live on this row. The student was already
+       * authorised above, and the row is keyed by that student's own id, so
+       * looking it up without the school filter is the safe write.
+       *
+       * The school id is only attached when we have confirmed the Tenant row
+       * still exists. A session issued before a database restore can name a
+       * school that is gone; connecting that id is the same P2025.
        */
-      let profileTenantId: string | undefined;
-      if (!student.profile) {
-        const candidate =
-          student.tenantId ?? student.branch?.tenantId ?? gate.session.user.tenantId ?? null;
-        if (candidate) {
-          const liveTenant = await prisma.tenant.findUnique({
-            where: { id: candidate },
-            select: { id: true },
-          });
-          profileTenantId = liveTenant?.id;
+      const tenantCandidates = [
+        student.tenantId,
+        student.branch?.tenantId,
+        student.user?.tenantId,
+        gate.session.user.tenantId,
+      ].filter((id): id is string => Boolean(id));
+      let liveTenantId: string | undefined;
+      for (const candidate of tenantCandidates) {
+        const liveTenant = await prisma.tenant.findUnique({
+          where: { id: candidate },
+          select: { id: true },
+        });
+        if (liveTenant) {
+          liveTenantId = liveTenant.id;
+          break;
         }
       }
-      await prisma.studentProfile.upsert({
+      const stampTenant = Boolean(student.profile && !student.profile.tenantId && liveTenantId);
+      await guardedPrisma.studentProfile.upsert({
         where: { studentId },
-        create: { studentId, ...(profileTenantId ? { tenantId: profileTenantId } : {}), ...merged },
-        update: merged,
+        create: { studentId, ...(liveTenantId ? { tenantId: liveTenantId } : {}), ...merged },
+        update: { ...merged, ...(stampTenant ? { tenantId: liveTenantId } : {}) },
       });
     }
 

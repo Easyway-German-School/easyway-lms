@@ -74,6 +74,8 @@ export async function GET() {
           ? `Settle your previous-level tuition balance of ₦${access.previousLevelOutstanding.toLocaleString()} before paying for this level.`
           : access.lockReason === "unsettled_balance"
           ? `Settle your current-level tuition balance of ₦${access.currentLevelOutstanding.toLocaleString()} to restore the video library.`
+          : access.requiredDeposit >= access.tuitionFee
+          ? `Pay the full tuition of ₦${access.tuitionFee.toLocaleString()} to unlock the video library.`
           : `Pay your deposit of ₦${access.requiredDeposit.toLocaleString()} to unlock the video library.`;
       return NextResponse.json(
         {

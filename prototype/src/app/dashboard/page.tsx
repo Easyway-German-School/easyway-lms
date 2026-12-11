@@ -700,6 +700,7 @@ function DashboardContent() {
       ? paymentSummary.fullPaid && !fullPaymentExpired
       : tuitionFee > 0 && effectiveTotalPaid >= tuitionFee
   );
+  const paysInFull = tuitionFee > 0 && requiredDeposit >= tuitionFee;
   const showPaymentProgress = paymentSummary
     ? !paymentSummary.fullPaid || !fullPaymentExpired
     : true;
@@ -1007,6 +1008,8 @@ function DashboardContent() {
                         ? 'Your tuition is fully paid — enjoy your classes'
                         : paymentUnlocked
                         ? 'Deposit received — balance still outstanding'
+                        : paysInFull
+                        ? 'Pay the full tuition to start your classes'
                         : 'Pay the tuition fee to start your classes'}
                     </h2>
                   </div>
@@ -1019,7 +1022,7 @@ function DashboardContent() {
                           : "text-white bg-gradient-to-r from-[var(--accent)] to-[var(--accent-strong)] shadow-[0_10px_30px_-8px_color-mix(in_srgb,var(--accent)_70%,transparent)]"
                       }`}
                     >
-                      {paymentUnlocked ? 'Pay balance' : 'Pay deposit'}
+                      {paymentUnlocked ? 'Pay balance' : paysInFull ? 'Pay tuition' : 'Pay deposit'}
                     </Link>
                   )}
                 </div>

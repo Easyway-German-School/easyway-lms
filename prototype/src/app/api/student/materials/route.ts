@@ -61,6 +61,8 @@ export async function GET() {
               ? `Settle your previous-level tuition balance of ${access.previousLevelOutstanding.toLocaleString()} NGN before paying for this level.`
               : access.lockReason === "unsettled_balance"
               ? `Settle your current-level tuition balance of ${access.currentLevelOutstanding.toLocaleString()} NGN to unlock course materials.`
+              : requiredDeposit >= tuitionFee
+              ? `Pay the full tuition of ${tuitionFee.toLocaleString()} NGN to unlock course materials.`
               : `Pay the deposit of ${requiredDeposit.toLocaleString()} NGN (${Math.round((requiredDeposit / tuitionFee) * 100)}%) to unlock course materials.`,
         },
         { status: 403 }

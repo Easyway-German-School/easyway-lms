@@ -164,7 +164,7 @@ export default function NextLevelCheckout() {
           </button>
         )}
 
-        {offer.currentLevelOutstanding <= 0 ? (
+        {offer.currentLevelOutstanding <= 0 && offer.requiredDeposit < offer.tuitionFee ? (
           <button
             type="button"
             onClick={() => startCheckout("deposit")}

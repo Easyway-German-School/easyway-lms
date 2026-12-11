@@ -186,6 +186,7 @@ export function balanceAfterPayment(
  */
 
 import { getActivePriceBook, type FeeTier, type PriceBook } from "@/lib/price-book";
+import { programmeTypeForPathway } from "@/lib/programme-type";
 
 export type { FeeTier };
 
@@ -274,13 +275,15 @@ export function isTravelPackagePathway(pathway?: string | null): boolean {
  * layered on top of the ordinary group/private fee the same way Travel
  * Package overrides it, just level-keyed instead of flat. A student on this
  * pathway pays this table's figure for their level regardless of branch or
- * class type; the ₦5,000 registration fee and the signup workflow are
- * unchanged — this only changes which number `tuitionFeeFor` returns.
+ * class type. The ₦5,000 registration fee is unchanged. Unlike every other
+ * programme, the tuition itself is paid in full: there is no 60% deposit
+ * and no part-payment. `requiredDepositFor` returns the whole fee so the
+ * portal does not open on a deposit.
  */
 export const EXAM_PREPARATORY_PATHWAY = "Exam Preparatory";
 
 export function isExamPreparatoryPathway(pathway?: string | null): boolean {
-  return String(pathway ?? "").trim().toLowerCase() === EXAM_PREPARATORY_PATHWAY.toLowerCase();
+  return programmeTypeForPathway(pathway) === "exam_prep";
 }
 
 /**
@@ -378,7 +381,10 @@ export function requiredDepositFor(lookup: FeeLookup, book: PriceBook = getActiv
   // Travel Package's minimum first payment is a flat floor, not 60% of the
   // package price — this must short-circuit BEFORE the multiply.
   if (isTravelPackagePathway(lookup.pathway)) return travelPackageMinFirstPayment(book);
-  return Math.round(tuitionFeeFor(lookup, book) * DEPOSIT_RATE);
+  const fee = tuitionFeeFor(lookup, book);
+  // Exam prep has no deposit. The amount that opens class is the whole fee.
+  if (isExamPreparatoryPathway(lookup.pathway)) return fee;
+  return Math.round(fee * DEPOSIT_RATE);
 }
 
 const naira = (value: number) => `₦${Math.round(value).toLocaleString("en-NG")}`;

@@ -5,7 +5,7 @@ import { issueCertificateForStudent } from "@/lib/certificates";
 import { promoteStudents } from "@/lib/promotion";
 import { KIND, notify } from "@/lib/notify";
 import { normaliseDeliveryMode } from "@/lib/access";
-import { isTravelPackagePathway, requiredDepositFor, travelPackagePrice, tuitionFeeFor } from "@/lib/payment";
+import { isExamPreparatoryPathway, isTravelPackagePathway, requiredDepositFor, travelPackagePrice, tuitionFeeFor } from "@/lib/payment";
 import { buildInvite } from "@/lib/next-level-invite";
 import { loadStudentLedger } from "@/lib/tuition-charges";
 import { reconcileTravelPackageStudent } from "@/lib/travel-package";
@@ -161,7 +161,7 @@ export async function previewMoveUp(studentId: string): Promise<MoveUpPreview | 
   let travelPackageBalance = 0;
   let opensLabel: string | null = null;
   if (target) {
-    const money = await seatAndOwed(student.id, target);
+    const money = await seatAndOwed(student.id, target, isExamPreparatoryPathway(student.pathway));
     priorOwed = travelPackage ? 0 : money.priorOwed;
     if (travelPackage) {
       const ledger = await loadStudentLedger(student.id);

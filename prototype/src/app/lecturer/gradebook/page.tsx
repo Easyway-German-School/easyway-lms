@@ -36,8 +36,8 @@ export default function GradebookPage() {
             <ResultsIcon className="h-6 w-6 shrink-0 text-[var(--accent)] sm:h-7 sm:w-7" />
             Gradebook
           </h1>
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            Type the marks. When a student&apos;s row is full, press Export to see their result report and send it.
+          <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">
+            Type each student’s marks in the 9 boxes: 4 for the assignment, 1 mock test, and 4 for the mock exam. The line under their name says how many boxes are still empty. When it says all marks are in, you can send the result.
           </p>
         </header>
 

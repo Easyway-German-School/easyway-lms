@@ -96,7 +96,9 @@ export function buildInvite(journey: JourneyPayload, name: string | null | undef
   if (offer.opensLabel) facts.push(`${target} opens <strong>${escapeHtml(offer.opensLabel)}</strong>.`);
   if (offer.tuitionFee > 0) {
     facts.push(
-      `${target} tuition is <strong>${escapeHtml(naira(offer.tuitionFee))}</strong>; the deposit to start is <strong>${escapeHtml(naira(offer.requiredDeposit))}</strong>.`,
+      offer.requiredDeposit >= offer.tuitionFee
+        ? `${target} tuition is <strong>${escapeHtml(naira(offer.tuitionFee))}</strong>, paid in full.`
+        : `${target} tuition is <strong>${escapeHtml(naira(offer.tuitionFee))}</strong>; the deposit to start is <strong>${escapeHtml(naira(offer.requiredDeposit))}</strong>.`,
     );
   }
 

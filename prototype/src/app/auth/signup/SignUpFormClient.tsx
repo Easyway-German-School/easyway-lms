@@ -7,6 +7,7 @@ import { signIn } from "next-auth/react";
 import { buildApiUrl } from "@/lib/api";
 import BrandLoader from "@/components/BrandLoader";
 import { ausbildungSectorOptions, countries, nigerianStates, packageOptions, professionOptions } from "@/app/auth/signup/options";
+import { isExamPreparatoryPathway } from "@/lib/payment";
 import PasswordInput from "@/components/PasswordInput";
 import PhotoCapture from "@/components/PhotoCapture";
 import SignupJourney from "@/components/SignupJourney";
@@ -94,6 +95,21 @@ export default function SignUpFormClient({ pageTitle, initialBranchName, initial
     const seeded = initialPrefill?.pathway?.trim();
     return seeded && packageOptions.includes(seeded) ? seeded : packageOptions[0];
   });
+  const examPrepSignup = isExamPreparatoryPathway(pathway);
+  const startingLevels = useMemo(
+    () =>
+      [
+        ["A1", "A1 Beginner — new learners starting from basics"],
+        ["A2", "A2 — upper beginners class"],
+        ["B1", "B1 — intermediate class"],
+        ["B2", "B2 — semi professional class"],
+        ["C1", "C1 — professional class"],
+      ].filter(([value]) => !examPrepSignup || value !== "C1"),
+    [examPrepSignup],
+  );
+  useEffect(() => {
+    if (examPrepSignup && level === "C1") setLevel("");
+  }, [examPrepSignup, level]);
   const [gender, setGender] = useState("");
   const [dob, setDob] = useState("");
   const [religion, setReligion] = useState("");
@@ -930,13 +946,15 @@ export default function SignUpFormClient({ pageTitle, initialBranchName, initial
                   <label htmlFor="level" className="block text-sm font-semibold text-[var(--muted)]">What class are you starting with?</label>
                   <select id="level" name="level" value={level} onChange={(e) => setLevel(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 bg-[var(--surface-alt)]">
                     <option value="">Select your level</option>
-                    <option value="A1">A1 Beginner — new learners starting from basics</option>
-                    <option value="A2">A2 — upper beginners class</option>
-                    <option value="B1">B1 — intermediate class</option>
-                    <option value="B2">B2 — semi professional class</option>
-                    <option value="C1">C1 — professional class</option>
+                    {startingLevels.map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
                   </select>
-                  <p className="mt-2 text-xs text-[var(--muted)]">Choose the level that best matches your current language confidence. A1/A2 are for beginners, B1/B2 are for learners moving into stronger communication, and C1 is for professional learners.</p>
+                  <p className="mt-2 text-xs text-[var(--muted)]">
+                    {examPrepSignup
+                      ? "Exam prep runs A1 to B2, and the fee is paid in full."
+                      : "Choose the level that best matches your current language confidence. A1/A2 are for beginners, B1/B2 are for learners moving into stronger communication, and C1 is for professional learners."}
+                  </p>
                 </div>
               </div>
               {/* How you attend. A campus branch is choosing a real product

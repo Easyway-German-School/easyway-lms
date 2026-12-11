@@ -214,6 +214,8 @@ export async function GET(request: Request) {
             message:
               access.lockReason === "unsettled_balance"
                 ? `Settle your tuition balance of ₦${access.outstandingBalance.toLocaleString()} to rejoin live classes.`
+                : access.requiredDeposit >= access.tuitionFee
+                ? `Pay the full tuition of ₦${access.tuitionFee.toLocaleString()} to join live classes.`
                 : `Pay your deposit of ₦${access.requiredDeposit.toLocaleString()} to join live classes.`,
             access,
           },

@@ -29,6 +29,7 @@ import {
   type LockedFacts,
 } from "@/lib/locked-notice";
 import { getStudentAccess } from "@/lib/student-access";
+import { isExamPreparatoryPathway } from "@/lib/payment";
 
 /**
  * The office's view of the next-level journey: everyone who has just finished
@@ -158,6 +159,7 @@ export async function loadPipeline(opts: { where: Record<string, unknown>; tenan
       classesStartedAt: true,
       createdAt: true,
       sessionSlot: true,
+      pathway: true,
       studentCode: true,
       heldBackAt: true,
       branch: { select: { name: true } },
@@ -191,7 +193,9 @@ export async function loadPipeline(opts: { where: Record<string, unknown>; tenan
   // batches rather than hundreds at once.
   for (let i = 0; i < inAudience.length; i += 8) {
     const slice = inAudience.slice(i, i + 8);
-    const money = await Promise.all(slice.map((x) => seatAndOwed(x.s.id, x.audience.targetLevel)));
+    const money = await Promise.all(
+      slice.map((x) => seatAndOwed(x.s.id, x.audience.targetLevel, isExamPreparatoryPathway(x.s.pathway))),
+    );
     const access = await Promise.all(slice.map((x) => getStudentAccess(x.s.id)));
     slice.forEach((x, idx) => {
       const admission = asRecord(x.s.admission);

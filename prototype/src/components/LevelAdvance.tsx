@@ -47,12 +47,16 @@ function PriceBlock({ offer }: { offer: LevelAdvanceOffer }) {
   // Two figures, not three. The third was a per-week breakdown ("₦18,750/wk"),
   // which EasyWay does not sell — nobody can pay weekly, so quoting a weekly
   // number invites a question the office has to talk students back out of.
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {[
+  const fullOnly = offer.tuitionFee > 0 && offer.requiredDeposit >= offer.tuitionFee;
+  const figures = fullOnly
+    ? [{ label: `${offer.nextLevel} tuition`, value: naira(offer.tuitionFee), hint: "Paid in full. This package has no part payment." }]
+    : [
         { label: `${offer.nextLevel} tuition`, value: naira(offer.tuitionFee), hint: `at ${offer.branchName || "your branch"}` },
         { label: "To start class", value: naira(offer.requiredDeposit), hint: "the deposit, not the full fee" },
-      ].map((item) => (
+      ];
+  return (
+    <div className={`grid gap-3 ${fullOnly ? "" : "sm:grid-cols-2"}`}>
+      {figures.map((item) => (
         <div key={item.label} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
           <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">{item.label}</p>
           <p className="mt-1.5 text-xl font-bold text-[var(--foreground)]">{item.value}</p>
