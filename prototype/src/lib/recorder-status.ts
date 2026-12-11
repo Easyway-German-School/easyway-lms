@@ -5,7 +5,7 @@
 
 import type { RecorderDirectory } from "@/lib/recorder-directory";
 import type { FallbackPolicy } from "@/lib/recording-fallback";
-import { boostActive, type Control, type SchedulerBeat } from "@/lib/recorder-control";
+import { boostActive, describeSchedulerProblem, type Control, type SchedulerBeat } from "@/lib/recorder-control";
 
 export type RecorderHealth = "ok" | "idle" | "warning" | "critical" | "off";
 
@@ -110,6 +110,18 @@ export function buildRecorderStatus(input: {
     if (control.paused) {
       if (health === "ok" || health === "idle") health = "warning";
       warnings.push(`Automatic servers are PAUSED${control.updatedBy ? ` (by ${control.updatedBy})` : ""}${control.pauseNote ? `: ${control.pauseNote}` : ""}. No new server will start until you resume.`);
+    }
+    // The scheduler can be alive and reporting (so `schedulerSilent` above never fires) while every attempt
+    // to start a server is rejected by the host — an account limit, a region outage. That looked "healthy" on
+    // this page for over an hour on 2026-12-04 while 3 of 5 live classes went unrecorded, because the only
+    // place that reason surfaced was a once-a-day admin notification, easy to miss in a crowded inbox. The
+    // same (already-tested) diagnosis `announceNotRecorded` uses is now shown here directly, every visit.
+    if (input.beats !== undefined && !schedulerSilent && !control.paused) {
+      const problem = describeSchedulerProblem(input.beats, control, now);
+      if (problem) {
+        health = "critical";
+        warnings.push(problem);
+      }
     }
   }
   if (input.mode !== "livekit" && policy.mode === "never") warnings.push("LiveKit recording is off: a class our servers cannot take goes unrecorded.");
