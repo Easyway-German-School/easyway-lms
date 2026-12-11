@@ -143,6 +143,7 @@ export function deriveFullPaymentOffer({
   fullPaidAt,
   now = new Date(),
   sessionSlot = null,
+  requiredDeposit,
 }: {
   enrolledAt: Date | string;
   tuitionFee: number;
