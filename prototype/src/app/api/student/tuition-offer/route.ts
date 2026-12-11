@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { requireAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { isLevelSellable, requiredDepositFor, tuitionFeeFor, receivedPaymentFilter } from "@/lib/payment";
+import { isExamPreparatoryPathway, isLevelSellable, requiredDepositFor, tuitionFeeFor, receivedPaymentFilter } from "@/lib/payment";
 import { resolvePaymentLevel } from "@/lib/payment-level";
 import { LEVELS } from "@/lib/levels";
 import { getStudentAccess } from "@/lib/student-access";
@@ -106,12 +106,20 @@ export async function GET() {
     }
   }
 
+  // Exam prep's checkout floor is the whole fee, even if access was
+  // grandfathered for someone already in class on the old deposit. The
+  // screen then has one button: pay whatever is still owing, in full.
+  const checkoutDeposit = isExamPreparatoryPathway(student.pathway)
+    ? tuitionFee
+    : (access?.requiredDeposit ?? requiredDepositFor(feeLookup));
+
   const offer = deriveFullPaymentOffer({
     enrolledAt: student.createdAt,
     tuitionFee,
     totalPaid: totalPaidForLevel,
     fullPaidAt,
     sessionSlot: student.sessionSlot,
+    requiredDeposit: checkoutDeposit,
   });
 
   return NextResponse.json({
@@ -119,7 +127,7 @@ export async function GET() {
     branchName: student.branch?.name ?? null,
     /** False for C1/C2, which the branch office still quotes by hand. */
     sellable: isLevelSellable(student.level),
-    requiredDeposit: access?.requiredDeposit ?? requiredDepositFor(feeLookup),
+    requiredDeposit: checkoutDeposit,
     previousLevelOutstanding: access?.previousLevelOutstanding ?? 0,
     // Not on the first rung of the ladder — a student paying for a level they
     // were PROMOTED into, not the one they originally signed up for. The

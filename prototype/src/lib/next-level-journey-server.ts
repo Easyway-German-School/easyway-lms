@@ -6,7 +6,8 @@ import { readIntakeStartDayOverrides, resolveSettingsTenantId } from "@/lib/inta
 import { signupSlotIsClosed } from "@/lib/signup-availability";
 import { readClosedSignupSlots } from "@/lib/signup-availability-server";
 import { SESSION_MONTHS, sessionDurationMonths, weeksOfTeachingFor } from "@/lib/levels";
-import { DEPOSIT_RATE, isLevelSellable, requiredDepositFor, tuitionFeeFor } from "@/lib/payment";
+import { DEPOSIT_RATE, isExamPreparatoryPathway, isLevelSellable, requiredDepositFor, tuitionFeeFor } from "@/lib/payment";
+import { EXAM_PREP_LEVELS } from "@/lib/price-book";
 import { loadStudentLedger } from "@/lib/tuition-charges";
 import { getStudentAccess } from "@/lib/student-access";
 import { instantToZonedParts, zonedTimeToInstant } from "@/lib/school-time";
@@ -259,7 +260,7 @@ function dayLabel(date: Date): string {
 }
 
 /** Money state against the NEXT level's charge, from the ledger — the only source of truth. */
-export async function seatAndOwed(studentId: string, targetLevel: string) {
+export async function seatAndOwed(studentId: string, targetLevel: string, fullPaymentOnly = false) {
   const ledger = await loadStudentLedger(studentId);
   const line = ledger.lines.find((l) => l.level === targetLevel) ?? null;
   const priorOwed = ledger.lines
@@ -269,7 +270,7 @@ export async function seatAndOwed(studentId: string, targetLevel: string) {
   let seat: "none" | "deposit" | "full" = "none";
   if (line && line.net > 0 && line.allocated > 0) {
     if (line.allocated >= line.net) seat = "full";
-    else if (line.allocated >= Math.round(line.net * DEPOSIT_RATE)) seat = "deposit";
+    else if (!fullPaymentOnly && line.allocated >= Math.round(line.net * DEPOSIT_RATE)) seat = "deposit";
   }
   return { seat, priorOwed };
 }
@@ -365,8 +366,19 @@ export async function loadJourney(student: JourneyStudent, now = new Date()): Pr
 
   const branchName = student.branch?.name ?? null;
   const target = audience.targetLevel;
-  const fee = tuitionFeeFor({ level: target, branch: branchName, pathway: student.pathway });
-  const [money, access] = await Promise.all([seatAndOwed(student.id, target), getStudentAccess(student.id)]);
+  // Exam prep has no level after B2. Don't open a C1 checkout priced off the B2 ladder.
+  if (
+    isExamPreparatoryPathway(student.pathway) &&
+    !(EXAM_PREP_LEVELS as readonly string[]).includes(target)
+  ) {
+    return null;
+  }
+  const feeLookup = { level: target, branch: branchName, pathway: student.pathway };
+  const fee = tuitionFeeFor(feeLookup);
+  const [money, access] = await Promise.all([
+    seatAndOwed(student.id, target, isExamPreparatoryPathway(student.pathway)),
+    getStudentAccess(student.id),
+  ]);
   const opens = opensFor(student, audience, overrides, now);
   const isClosed = await closedBatchPredicate(student, target);
   const batchChoices = batchChoicesFor(audience, opens.opensOn, overrides, now, 3, isClosed);
@@ -402,7 +414,7 @@ export async function loadJourney(student: JourneyStudent, now = new Date()): Pr
     certificateReady: certificate !== null,
     offer: {
       tuitionFee: fee,
-      requiredDeposit: requiredDepositFor({ level: target, branch: branchName }),
+      requiredDeposit: requiredDepositFor(feeLookup),
       sellableOnline: isLevelSellable(target),
       branchName,
       weeksOfTeaching: weeksOfTeachingFor(student.sessionSlot),

@@ -4,7 +4,8 @@ import { requireAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { monthsSinceBatchStart } from "@/lib/promotion";
 import { nextLevelAfter, SESSION_MONTHS, WEEKS_OF_TEACHING, sessionDurationMonths, weeksOfTeachingFor } from "@/lib/levels";
-import { isLevelSellable, requiredDepositFor, tuitionFeeFor } from "@/lib/payment";
+import { isExamPreparatoryPathway, isLevelSellable, requiredDepositFor, tuitionFeeFor } from "@/lib/payment";
+import { EXAM_PREP_LEVELS } from "@/lib/price-book";
 import { ADVANCE_PERKS, naira, perWeekCost, type LevelAdvanceOffer } from "@/lib/level-advance";
 import { buildCountdown } from "@/lib/germany-journey";
 import { KIND, notify } from "@/lib/notify";
@@ -64,7 +65,15 @@ export async function GET() {
     // long have you been at this" figures below, never to decide eligibility.
     const monthsElapsed = monthsSinceBatchStart(batch, new Date(), student.createdAt);
     const currentLevel = student.level;
-    const nextLevel = nextLevelAfter(currentLevel);
+    const rawNext = nextLevelAfter(currentLevel);
+    // Exam prep stops at B2. The next rung would otherwise be quoted at the
+    // B2 exam-prep price, which is not a C1 fee.
+    const nextLevel =
+      isExamPreparatoryPathway(student.pathway) &&
+      rawNext &&
+      !(EXAM_PREP_LEVELS as readonly string[]).includes(rawNext)
+        ? null
+        : rawNext;
     const branchName = student.branch?.name ?? null;
 
     // One condition, and a person put it there. The countdown on the journey

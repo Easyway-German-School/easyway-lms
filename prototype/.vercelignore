@@ -4,6 +4,8 @@ node_modules
 prototype
 .git.bak
 .vercel
+.wt-handraise
+.wt-roomfix
 
 # Temporary research, logs, and generated diagnostics
 tmp

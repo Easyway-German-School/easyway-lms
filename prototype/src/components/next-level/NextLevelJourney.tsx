@@ -541,17 +541,25 @@ export default function NextLevelJourney() {
                   </p>
                 )}
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className={`mt-4 grid gap-3 ${offer.requiredDeposit < offer.tuitionFee ? "sm:grid-cols-2" : ""}`}>
                   <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
                     <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">{target} tuition</p>
                     <p className="mt-1 text-xl font-bold text-[var(--foreground)]">{naira(offer.tuitionFee)}</p>
-                    <p className="text-xs text-[var(--muted)]">{offer.branchName ? `at ${offer.branchName}` : ""}</p>
+                    <p className="text-xs text-[var(--muted)]">
+                      {offer.requiredDeposit >= offer.tuitionFee
+                        ? "Paid in full. This package has no part payment."
+                        : offer.branchName
+                          ? `at ${offer.branchName}`
+                          : ""}
+                    </p>
                   </div>
-                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
-                    <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">To start class</p>
-                    <p className="mt-1 text-xl font-bold text-[var(--foreground)]">{naira(offer.requiredDeposit)}</p>
-                    <p className="text-xs text-[var(--muted)]">the deposit, not the full fee</p>
-                  </div>
+                  {offer.requiredDeposit < offer.tuitionFee ? (
+                    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
+                      <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">To start class</p>
+                      <p className="mt-1 text-xl font-bold text-[var(--foreground)]">{naira(offer.requiredDeposit)}</p>
+                      <p className="text-xs text-[var(--muted)]">the deposit, not the full fee</p>
+                    </div>
+                  ) : null}
                 </div>
 
                 {offer.priorOwed > 0 && (
@@ -659,7 +667,11 @@ export default function NextLevelJourney() {
                         <p className="font-semibold">Saved. The office has been told and your details are updated.</p>
                         {offer.payHref && offer.sellableOnline ? (
                           <>
-                            <p className="mt-1 text-[var(--muted)]">Pay the deposit to confirm your place in class — or settle in full whenever you like.</p>
+                            <p className="mt-1 text-[var(--muted)]">
+                              {offer.requiredDeposit >= offer.tuitionFee
+                                ? "Pay the fee in full to confirm your place in class."
+                                : "Pay the deposit to confirm your place in class — or settle in full whenever you like."}
+                            </p>
                             <Link
                               href={offer.payHref}
                               className="mt-3 block rounded-full bg-[var(--accent)] px-6 py-3 text-center text-sm font-bold text-white"

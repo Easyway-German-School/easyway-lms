@@ -149,7 +149,14 @@ export default function AdminGradebookPage() {
           </div>
         </header>
 
-        {tab === "reports" && <ScoreGradebook api="/api/admin/gradebook/reports" canEdit={false} />}
+        {tab === "reports" && (
+          <>
+            <p className="text-sm text-[var(--muted)]">
+              The line under each name is the mark sheet, not attendance. “7 of 9 marks still empty” means 7 boxes have no mark yet. “Result already sent to the student” means they have it.
+            </p>
+            <ScoreGradebook api="/api/admin/gradebook/reports" canEdit={false} />
+          </>
+        )}
 
         {tab === "tutors" && error && (
           <p className="flex items-start gap-2 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-700">
@@ -249,7 +256,7 @@ export default function AdminGradebookPage() {
                                     <th className="py-1.5 font-semibold">Student</th>
                                     <th className="py-1.5 font-semibold">Level</th>
                                     <th className="py-1.5 text-center font-semibold">Average</th>
-                                    <th className="py-1.5 text-center font-semibold">To enter</th>
+                                    <th className="py-1.5 text-center font-semibold">Marks empty</th>
                                     <th className="py-1.5 text-center font-semibold">Last marked</th>
                                   </tr>
                                 </thead>

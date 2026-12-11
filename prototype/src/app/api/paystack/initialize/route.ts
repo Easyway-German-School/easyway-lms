@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { safeJson } from "@/lib/safe-json";
 import {
   DEPOSIT_RATE,
+  isExamPreparatoryPathway,
   isLevelSellable,
   isTravelPackagePathway,
   privateClassPriceForLevel,
@@ -17,6 +18,7 @@ import {
   tuitionFeeFor,
 } from "@/lib/payment";
 import { LEVELS, nextLevelAfter } from "@/lib/levels";
+import { EXAM_PREP_LEVELS } from "@/lib/price-book";
 import { signOffForCheckout } from "@/lib/graduation-server";
 import { ensureChargeForLevel, loadStudentLedger } from "@/lib/tuition-charges";
 import { applyPromoDiscountIfNeeded } from "@/lib/promo-discount";
@@ -240,8 +242,15 @@ export async function POST(request: Request) {
       }
 
       const target = nextLevelAfter(studentRecord.level);
-      if (!target) {
-        return NextResponse.json({ error: "You are already at the top of the ladder." }, { status: 409 });
+      if (!target || (isExamPreparatoryPathway(studentRecord.pathway) && !(EXAM_PREP_LEVELS as readonly string[]).includes(target))) {
+        return NextResponse.json(
+          {
+            error: isExamPreparatoryPathway(studentRecord.pathway)
+              ? "Exam prep runs from A1 to B2. Your branch office quotes anything after B2."
+              : "You are already at the top of the ladder.",
+          },
+          { status: 409 },
+        );
       }
 
       billingLevel = target;
@@ -292,6 +301,17 @@ export async function POST(request: Request) {
     const fullTuitionFee = tuitionFeeFor(feeLookup);
     const grossTuitionFee = forRetake ? retakePrice(fullTuitionFee).fee : fullTuitionFee;
 
+    if (
+      isExamPreparatoryPathway(studentRecord.pathway) &&
+      requestedStage !== "registration" &&
+      !(EXAM_PREP_LEVELS as readonly string[]).includes(String(billingLevel).toUpperCase())
+    ) {
+      return NextResponse.json(
+        { error: "Exam prep runs from A1 to B2. Your branch office quotes anything after B2." },
+        { status: 409 },
+      );
+    }
+
     if (requestedStage !== "registration" && !forPriorBalance && !isLevelSellable(billingLevel)) {
       return NextResponse.json(
         {
@@ -339,9 +359,11 @@ export async function POST(request: Request) {
 
     const normalizedTuitionFee = Math.max(0, grossTuitionFee - discountAmount);
     const requiredDeposit =
-      discountAmount > 0 && !isTravelPackagePathway(feeLookup.pathway)
-        ? Math.round(normalizedTuitionFee * DEPOSIT_RATE)
-        : requiredDepositFor(feeLookup);
+      discountAmount > 0 && isExamPreparatoryPathway(feeLookup.pathway)
+        ? normalizedTuitionFee
+        : discountAmount > 0 && !isTravelPackagePathway(feeLookup.pathway)
+          ? Math.round(normalizedTuitionFee * DEPOSIT_RATE)
+          : requiredDepositFor(feeLookup);
 
     if (requestedStage !== "registration" && !forNextLevel && !forPriorBalance && !forRetake) {
       const access = await getStudentAccess(studentRecord.id);
@@ -393,6 +415,23 @@ export async function POST(request: Request) {
     if (forPriorBalance) {
       effectivePaymentType = "full";
       amountToCharge = priorBalanceToPay;
+    }
+
+    // Exam prep never takes a part payment. A request that would leave a
+    // balance is refused. One that happens to clear the fee is recorded as
+    // paid in full, not as a deposit.
+    if (
+      isExamPreparatoryPathway(feeLookup.pathway) &&
+      effectivePaymentType !== "registration" &&
+      !forPriorBalance
+    ) {
+      if (alreadyPaid + amountToCharge < normalizedTuitionFee) {
+        return NextResponse.json(
+          { error: "Exam prep is paid in full. Part payment is not available for this package." },
+          { status: 409 },
+        );
+      }
+      effectivePaymentType = "full";
     }
 
     // The portion of this payment that goes toward the level being bought.

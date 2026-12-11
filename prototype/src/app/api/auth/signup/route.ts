@@ -21,7 +21,8 @@ import { signupSlotIsClosed } from "@/lib/signup-availability";
 import { OFFERED_LEVELS } from "@/lib/levels";
 import { TIME_SLOTS } from "@/lib/class-times";
 import { TERMS_CONTEXT, TERMS_VERSION } from "@/lib/terms";
-import { REGISTRATION_FEE } from "@/lib/payment";
+import { isExamPreparatoryPathway, REGISTRATION_FEE } from "@/lib/payment";
+import { EXAM_PREP_LEVELS } from "@/lib/price-book";
 import { SIGNUP_ACCESS_GATE_ENABLED, validateSignupAccess, verifyInviteSig } from "@/lib/signup-access";
 import { recordRegistrationFeeFromRef } from "@/lib/paystack-verify";
 import { normalizeProfileInput } from "@/lib/student-profile";
@@ -522,6 +523,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "Please select a valid level" },
         { status: 400 }
+      );
+    }
+
+    if (
+      normalizedRole === "STUDENT" &&
+      isExamPreparatoryPathway(normalizedPathway) &&
+      !(EXAM_PREP_LEVELS as readonly string[]).includes(normalizedLevel)
+    ) {
+      return NextResponse.json(
+        { error: "Exam prep runs from A1 to B2. Choose one of those levels." },
+        { status: 400 },
       );
     }
 

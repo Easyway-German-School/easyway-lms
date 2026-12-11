@@ -237,10 +237,12 @@ suite("requiredDepositFor — Travel Package", () => {
 });
 
 suite("isExamPreparatoryPathway", () => {
-  it("matches only the Exam Preparatory pathway, case-insensitively", () => {
+  it("matches the exam-prep spellings, case-insensitively", () => {
     expect(isExamPreparatoryPathway("Exam Preparatory")).toBe(true);
     expect(isExamPreparatoryPathway("exam preparatory")).toBe(true);
     expect(isExamPreparatoryPathway("  Exam Preparatory  ")).toBe(true);
+    expect(isExamPreparatoryPathway("Exam prep")).toBe(true);
+    expect(isExamPreparatoryPathway("Exam preparation")).toBe(true);
     expect(isExamPreparatoryPathway("Travel Package")).toBe(false);
     expect(isExamPreparatoryPathway("Language training")).toBe(false);
     expect(isExamPreparatoryPathway(null)).toBe(false);
@@ -289,9 +291,10 @@ suite("tuitionFeeFor — Exam Preparatory", () => {
 });
 
 suite("requiredDepositFor — Exam Preparatory", () => {
-  it("is 60% of the exam-prep ladder price, the ordinary deposit rule", () => {
-    expect(requiredDepositFor({ level: "A1", branch: "Lagos", pathway: "Exam Preparatory" })).toBe(60_000);
-    expect(requiredDepositFor({ level: "B2", branch: "Lagos", pathway: "Exam Preparatory" })).toBe(78_000);
+  it("is the whole exam-prep fee — this package has no part payment", () => {
+    expect(requiredDepositFor({ level: "A1", branch: "Lagos", pathway: "Exam Preparatory" })).toBe(100_000);
+    expect(requiredDepositFor({ level: "B2", branch: "Lagos", pathway: "Exam Preparatory" })).toBe(130_000);
+    expect(requiredDepositFor({ level: "A1", branch: "Lagos", pathway: "Exam prep" })).toBe(100_000);
   });
 });
 
