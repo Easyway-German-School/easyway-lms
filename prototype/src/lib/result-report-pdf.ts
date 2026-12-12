@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
-import { HAIRLINE, INK, MUTED, RED, SCHOOL_CONTACT, embedBrandArt, isEasywayBrand } from "@/lib/pdf-brand";
+import { HAIRLINE, INK, MUTED, RED, SCHOOL_CONTACT, embedBrandArt, isEasywayBrand, type BrandArt } from "@/lib/pdf-brand";
 import {
   coursePeriod,
   REPORT_ROWS,
@@ -123,7 +123,14 @@ function drawText(page: PDFPage, value: string, { x, y, size, font, color }: Tex
   }
 }
 
-function drawReport(page: PDFPage, fonts: Fonts, report: ResultReportData, school: string, mark: PDFImage | null) {
+function drawReport(
+  page: PDFPage,
+  fonts: Fonts,
+  report: ResultReportData,
+  school: string,
+  mark: PDFImage | null,
+  stamp: PDFImage | null,
+) {
   const { regular, bold } = fonts;
   const text = (value: string, x: number, y: number, size: number, font = regular, color = INK) =>
     drawText(page, value, { x, y, size, font, color });
@@ -193,6 +200,20 @@ function drawReport(page: PDFPage, fonts: Fonts, report: ResultReportData, schoo
     color: INK,
   });
 
+  // The office's own ink stamp, over the verdict the way it lands on a printed
+  // sheet — not a decoration bolted on separately from what it is stamping.
+  if (stamp) {
+    const stampW = 118;
+    const stampH = (stamp.height / stamp.width) * stampW;
+    page.drawImage(stamp, {
+      x: verdictX + bold.widthOfTextAtSize(verdict, 20) + 18,
+      y: y - stampH + 24,
+      width: stampW,
+      height: stampH,
+      opacity: 0.92,
+    });
+  }
+
   if (report.studentCode) text(`Student ID: ${report.studentCode}`, LEFT, 92, 9.5, regular, MUTED);
   if (mark) {
     page.drawLine({ start: { x: LEFT, y: 78 }, end: { x: LEFT + WIDTH, y: 78 }, thickness: 0.8, color: HAIRLINE });
@@ -210,13 +231,13 @@ export async function buildResultReportPdf(
     regular: await doc.embedFont(StandardFonts.TimesRoman),
     bold: await doc.embedFont(StandardFonts.TimesRomanBold),
   };
-  // The logo and contact block are Easyway's own; another school gets neither.
+  // The logo, contact block and stamp are Easyway's own; another school gets none of them.
   const easyway = isEasywayBrand(options.schoolName);
-  const mark = easyway ? (await embedBrandArt(doc)).mark : null;
+  const art: BrandArt | null = easyway ? await embedBrandArt(doc) : null;
   const school = options.schoolName?.trim() || "Easyway German Language School";
 
   for (const report of reports) {
-    drawReport(doc.addPage(PAGE), fonts, report, school, mark);
+    drawReport(doc.addPage(PAGE), fonts, report, school, art?.mark ?? null, art?.stamp ?? null);
   }
   doc.setTitle(
     reports.length === 1 ? `${reports[0].level} result - ${reports[0].studentName}` : "Result reports",

@@ -407,6 +407,12 @@ export default function AdminCertificatesPage() {
                     value={template.rightSignatureUrl}
                     onChange={(v) => set("rightSignatureUrl", v)}
                   />
+                  <Field
+                    label="Official stamp image URL"
+                    value={template.stampUrl}
+                    onChange={(v) => set("stampUrl", v)}
+                    hint="Drawn over the signatures, like an office ink stamp. Clear to remove it."
+                  />
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -468,6 +474,7 @@ export default function AdminCertificatesPage() {
                     checked={template.showVerifyBlock}
                     onChange={(v) => set("showVerifyBlock", v)}
                   />
+                  <Toggle label="Official stamp" checked={template.showStamp} onChange={(v) => set("showStamp", v)} />
                 </div>
 
                 <div className="rounded-2xl bg-[var(--accent)]/5 p-4">

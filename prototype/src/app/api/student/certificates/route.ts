@@ -90,7 +90,15 @@ export async function GET() {
   });
 
   if (eligibility.eligible) {
-    await issueCertificateForStudent(student.id);
+    try {
+      await issueCertificateForStudent(student.id);
+    } catch (error) {
+      // Issuing is a side effect of viewing this page, not the point of it —
+      // a student whose record trips something unexpected here (an odd batch
+      // string, a malformed ledger) must still see whatever certificates they
+      // already hold instead of the whole page failing to load.
+      console.error("Could not issue certificate for student", student.id, error);
+    }
   }
 
   const rows = await prisma.certificate.findMany({
