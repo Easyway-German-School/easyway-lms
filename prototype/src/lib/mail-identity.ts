@@ -151,6 +151,11 @@ const EMAILS_BY_DEFAULT = new Set<string>([
   KIND.examRegistered,
   KIND.examPretest,
   KIND.resultPublished,
+  // Grouped with resultPublished under "Progress" on the settings page (see
+  // KIND_GROUPS below) and just as milestone-worthy, but missing from this
+  // set until now — meaning every "your certificate is ready" notice since
+  // this kind existed sent the bell and the push but never the email.
+  KIND.certificateIssued,
   KIND.levelAdvance,
   KIND.announcement,
   KIND.assignmentDue,
