@@ -6,6 +6,7 @@ import { SESSION_MONTHS, sessionDurationMonths } from "@/lib/levels";
 import { receivedPaymentFilter, requiredDepositFor, tuitionFeeFor } from "@/lib/payment";
 import { buildLedger, ledgerIsPopulated } from "@/lib/finance/ledger";
 import { resolveBatchWindow } from "@/lib/batch";
+import { KIND, notify } from "@/lib/notify";
 
 /**
  * Certificates.
@@ -278,6 +279,30 @@ export async function issueCertificateForStudent(
       issuedAt: now,
     },
     select: { id: true },
+  });
+
+  // Every issuance path (a student's own first visit to /certificates, the
+  // nightly-equivalent cron, admin's bulk issue) runs through here, so this is
+  // the one place that has to fire the "it's ready" notice. Before this, only
+  // the admin bulk-issue route notified — which meant the ordinary case, a
+  // student's own visit auto-minting their certificate, told nobody. A
+  // certificate existing with no one told about it is indistinguishable, from
+  // the student's side, from the certificate "not loading".
+  await notify({
+    to: { studentIds: [student.id] },
+    kind: KIND.certificateIssued,
+    title: "Your certificate is ready",
+    message: `Your ${level} certificate has been issued.`,
+    emailBody: `Your ${level} certificate has been issued. Open it from the Certificates page to view, print or share it — it carries a serial and a verification link an employer or consulate can check.`,
+    // Straight to the document, celebration on — not the list page the
+    // student then has to find it from.
+    link: `/certificates/${certificate.id}?new=1`,
+    push: true,
+    dedupeKey: `certificate.issued:${certificate.id}`,
+  }).catch((error) => {
+    // The certificate is already written and is the thing that matters; a
+    // notification hiccup must not make issuing look like it failed.
+    console.error("Could not notify student of new certificate", student.id, error);
   });
 
   return { issued: true, certificateId: certificate.id, created: true };
