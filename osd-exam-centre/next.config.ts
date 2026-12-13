@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
     root: path.join(__dirname),
   },
   outputFileTracingRoot: path.join(__dirname),
+  // node-postgres must stay external. Bundling it makes the IPv4 driver
+  // path (lib/prisma.ts) fail inside the serverless function.
+  serverExternalPackages: ["pg", "@prisma/adapter-pg", "@prisma/client"],
 
   /**
    * The invoice PDF routes read the two logo JPEGs straight off disk

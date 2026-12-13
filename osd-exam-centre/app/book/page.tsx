@@ -62,6 +62,7 @@ export default function BookPage() {
   const router = useRouter();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -84,9 +85,15 @@ export default function BookPage() {
 
   useEffect(() => {
     fetch("/api/sessions")
-      .then((r) => r.json())
-      .then((d) => setSessions(d.sessions ?? []))
-      .catch(() => setSessions([]))
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error("bad response");
+        setSessions(d.sessions ?? []);
+      })
+      .catch(() => {
+        setSessions([]);
+        setLoadError(true);
+      })
       .finally(() => setLoaded(true));
   }, []);
 
@@ -208,6 +215,8 @@ export default function BookPage() {
             <div className="space-y-3">
               {!loaded ? (
                 <p className="text-sm text-[var(--ink-soft)]">Loading sittings…</p>
+              ) : loadError ? (
+                <p className="text-sm text-[var(--ink-soft)]">We couldn&apos;t load the sittings just now. Refresh the page in a moment.</p>
               ) : sessions.length === 0 ? (
                 <p className="text-sm text-[var(--ink-soft)]">No sittings are open for registration right now — check back soon.</p>
               ) : (
