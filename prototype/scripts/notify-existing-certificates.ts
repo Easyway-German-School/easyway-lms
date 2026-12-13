@@ -46,8 +46,10 @@ async function run() {
   let skipped = 0;
   // Small batches, not Promise.all over the whole table: this fans out to the
   // email provider and the push service, and a few hundred requests at once
-  // is the kind of burst that gets a sending account rate-limited.
-  const BATCH = 20;
+  // is the kind of burst that gets a sending account rate-limited. Also kept
+  // under the pgbouncer connection limit (9) — 20 at once exhausted the pool
+  // and timed out a chunk of sends the first time this ran.
+  const BATCH = 5;
   for (let i = 0; i < certificates.length; i += BATCH) {
     const batch = certificates.slice(i, i + BATCH);
     const results = await Promise.all(
