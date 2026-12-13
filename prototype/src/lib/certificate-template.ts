@@ -50,6 +50,10 @@ export type CertificateTemplate = {
   sealTopText: string;
   sealBottomText: string;
 
+  /** The school's own ink stamp ("Easyway Language School · Approved ·
+   * Principal"), drawn over the signatures. Blank hides it. */
+  stampUrl: string;
+
   /* Design */
   accentColor: string;
   inkColor: string;
@@ -57,6 +61,7 @@ export type CertificateTemplate = {
   showSeal: boolean;
   showGuilloche: boolean;
   showVerifyBlock: boolean;
+  showStamp: boolean;
 };
 
 /**
@@ -88,6 +93,11 @@ export const DEFAULT_CERTIFICATE_TEMPLATE: CertificateTemplate = {
   sealTopText: "Excellence",
   sealBottomText: "Achievement",
 
+  // The school's real ink stamp, scanned off a printed certificate. Shipped as
+  // the default so every certificate carries it without the office having to
+  // find and upload it first.
+  stampUrl: "/brand/principal-stamp.png",
+
   // The red off the printed heading, not the portal's orange. A certificate is
   // the school's document, not a screen in the app, and it should not change
   // colour the day somebody edits the theme.
@@ -97,6 +107,7 @@ export const DEFAULT_CERTIFICATE_TEMPLATE: CertificateTemplate = {
   showSeal: true,
   showGuilloche: true,
   showVerifyBlock: true,
+  showStamp: true,
 };
 
 /** Which CEFR level maps to which English name on the completion line. */
@@ -127,7 +138,7 @@ export const CERTIFICATE_TOKENS = [
   { token: "{{school}}", describes: "School name from the masthead" },
 ] as const;
 
-const BOOLEAN_FIELDS = ["showFlagBar", "showSeal", "showGuilloche", "showVerifyBlock"] as const;
+const BOOLEAN_FIELDS = ["showFlagBar", "showSeal", "showGuilloche", "showVerifyBlock", "showStamp"] as const;
 
 /**
  * Fields where an empty string is a real choice rather than "unset".

@@ -183,9 +183,18 @@ export default function ResultSheet({ sheet }: { sheet: ResultSheetData }) {
         </section>
       ) : null}
 
-      <footer className="mt-8 border-t border-slate-200 pt-3 text-[10px] text-slate-400">
+      <footer className="relative mt-8 border-t border-slate-200 pt-3 text-[10px] text-slate-400">
         This sheet reflects marks recorded at {fmtDate(sheet.generatedAt)}. Coursework average is weighted by
         assessment type and excludes formal exam sittings, which are reported separately above.
+        {/* The office's own ink stamp, so a printed or PDF'd copy reads as the
+            school's issued document rather than a screen capture of one. */}
+        <img
+          src="/brand/principal-stamp.png"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-6 right-0 h-24 w-auto opacity-90 mix-blend-multiply"
+          style={{ transform: "rotate(-8deg)" }}
+        />
       </footer>
     </div>
   );

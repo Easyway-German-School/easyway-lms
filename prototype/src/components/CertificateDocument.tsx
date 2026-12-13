@@ -222,6 +222,11 @@ export default function CertificateDocument({
             />
           </footer>
 
+          {template.showStamp && template.stampUrl && (
+            // eslint-disable-next-line @next/next/no-img-element -- see the masthead note
+            <img src={template.stampUrl} alt="" className="ewcert__stamp-ink" aria-hidden="true" />
+          )}
+
           {/* ---- Verification ---- */}
           {template.showVerifyBlock && (
             <div className="ewcert__verify">
@@ -577,6 +582,21 @@ const CERT_CSS = `
 .ewcert__disclaimer {
   margin-top: 0.5cqw; font-size: 0.9cqw; color: #666;
   font-weight: 500; letter-spacing: 0.02em;
+}
+
+/* ---- Ink stamp ---- */
+.ewcert__stamp-ink {
+  position: absolute;
+  /* Over the right signatory's rule, the way an office actually stamps a
+     printed certificate — on top of the signature, not floating apart from
+     it. mix-blend-mode makes the scanned white page-background disappear
+     against the sheet without needing a true alpha channel to survive every
+     export path (print, screenshot, PDF). */
+  right: 9cqw; bottom: 6cqw; width: 13cqw;
+  transform: rotate(-9deg);
+  mix-blend-mode: multiply;
+  opacity: 0.92;
+  pointer-events: none;
 }
 
 /* ---- Stamps ---- */

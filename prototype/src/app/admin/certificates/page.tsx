@@ -44,6 +44,24 @@ type IssueResult = {
   skipped: Array<{ id: string; name: string; reason: string }>;
 };
 
+type ResyncEntry = {
+  certificateId: string;
+  studentName: string;
+  level: string;
+  from: { averageScore: number | null; kind: string; award: string };
+  to: { averageScore: number; passed: boolean; kind: string; award: string };
+  source: string;
+};
+
+type ResyncResult = {
+  preview: boolean;
+  wrong?: number;
+  fixed?: number;
+  alreadyCorrect: number;
+  noLiveSource: number;
+  sample: ResyncEntry[];
+};
+
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 /** A believable stand-in so the preview shows a full document, never a blank form. */
@@ -147,6 +165,16 @@ export default function AdminCertificatesPage() {
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [result, setResult] = useState<IssueResult | null>(null);
   const [issuing, setIssuing] = useState(false);
+
+  // ---- Fix a stuck certificate ----
+  // A certificate's score is frozen the day it is issued and nothing
+  // recomputes it afterwards if marks arrive later. This is the self-serve
+  // version of scripts/resync-certificate-results.ts — no developer needed.
+  const [resyncStudentId, setResyncStudentId] = useState("");
+  const [resyncPreview, setResyncPreview] = useState<ResyncResult | null>(null);
+  const [resyncResult, setResyncResult] = useState<ResyncResult | null>(null);
+  const [resyncing, setResyncing] = useState(false);
+  const [resyncError, setResyncError] = useState<string | null>(null);
 
   const set = useCallback(
     <K extends keyof CertificateTemplate>(key: K, value: CertificateTemplate[K]) => {
@@ -301,6 +329,46 @@ export default function AdminCertificatesPage() {
     }
   }
 
+  async function runResyncPreview() {
+    setResyncing(true);
+    setResyncError(null);
+    setResyncResult(null);
+    try {
+      const res = await fetch("/api/admin/certificates/resync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: resyncStudentId || undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not check certificates");
+      setResyncPreview(data);
+    } catch (previewError) {
+      setResyncError(previewError instanceof Error ? previewError.message : "Could not check certificates");
+    } finally {
+      setResyncing(false);
+    }
+  }
+
+  async function confirmResync() {
+    setResyncing(true);
+    setResyncError(null);
+    try {
+      const res = await fetch("/api/admin/certificates/resync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId: resyncStudentId || undefined, confirm: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not fix certificates");
+      setResyncResult(data);
+      setResyncPreview(null);
+    } catch (fixError) {
+      setResyncError(fixError instanceof Error ? fixError.message : "Could not fix certificates");
+    } finally {
+      setResyncing(false);
+    }
+  }
+
   // The preview certificate follows the level being issued, so the person
   // proofreading sees the document the cohort in front of them will get.
   const previewCert = useMemo<CertificateView>(
@@ -407,6 +475,12 @@ export default function AdminCertificatesPage() {
                     value={template.rightSignatureUrl}
                     onChange={(v) => set("rightSignatureUrl", v)}
                   />
+                  <Field
+                    label="Official stamp image URL"
+                    value={template.stampUrl}
+                    onChange={(v) => set("stampUrl", v)}
+                    hint="Drawn over the signatures, like an office ink stamp. Clear to remove it."
+                  />
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -468,6 +542,7 @@ export default function AdminCertificatesPage() {
                     checked={template.showVerifyBlock}
                     onChange={(v) => set("showVerifyBlock", v)}
                   />
+                  <Toggle label="Official stamp" checked={template.showStamp} onChange={(v) => set("showStamp", v)} />
                 </div>
 
                 <div className="rounded-2xl bg-[var(--accent)]/5 p-4">
@@ -690,6 +765,90 @@ export default function AdminCertificatesPage() {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+
+        {/* ---- Fix a stuck certificate ---- */}
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface-soft)] p-6 shadow-sm">
+          <h2 className="text-sm font-bold uppercase tracking-[0.18em]">Fix a stuck certificate</h2>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            A certificate&apos;s mark is locked in the day it is first issued. If a tutor&apos;s result landed late, or
+            a cert looks wrong, check it against the student&apos;s real result here — no developer needed.
+          </p>
+
+          <div className="mt-4 space-y-3">
+            <label className="block max-w-sm">
+              <span className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+                Student ID (leave blank to check every certificate in the school)
+              </span>
+              <input
+                value={resyncStudentId}
+                onChange={(event) => {
+                  setResyncStudentId(event.target.value);
+                  setResyncPreview(null);
+                  setResyncResult(null);
+                }}
+                placeholder="Optional — one student's id"
+                className="mt-1.5 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => void runResyncPreview()}
+              disabled={resyncing}
+              className="rounded-full border border-[var(--border)] px-6 py-2.5 text-sm font-bold disabled:opacity-50"
+            >
+              {resyncing ? "Checking…" : "Check against real results"}
+            </button>
+
+            {resyncError && <p className="text-sm text-red-600">{resyncError}</p>}
+
+            {resyncPreview && (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
+                <p className="text-sm font-bold text-amber-900">
+                  {resyncPreview.wrong ?? 0} certificate{(resyncPreview.wrong ?? 0) === 1 ? "" : "s"} disagree
+                  {(resyncPreview.wrong ?? 0) === 1 ? "s" : ""} with the real result
+                </p>
+                <p className="mt-1 text-xs text-amber-800">
+                  {resyncPreview.alreadyCorrect} already correct, {resyncPreview.noLiveSource} have no live result to
+                  check against (an earlier level the student has since moved on from).
+                </p>
+                {resyncPreview.sample.length > 0 && (
+                  <ul className="mt-3 max-h-48 space-y-1 overflow-y-auto text-xs text-amber-900">
+                    {resyncPreview.sample.map((entry) => (
+                      <li key={entry.certificateId}>
+                        {entry.studentName} · {entry.level} — {entry.from.averageScore ?? "no score"}% → {entry.to.averageScore}%
+                        {entry.from.kind !== entry.to.kind ? `, ${entry.from.kind} → ${entry.to.kind}` : ""} (from{" "}
+                        {entry.source})
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {(resyncPreview.wrong ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void confirmResync()}
+                    disabled={resyncing}
+                    className="mt-4 rounded-full bg-amber-600 px-6 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    {resyncing ? "Fixing…" : `Fix ${resyncPreview.wrong} certificate${resyncPreview.wrong === 1 ? "" : "s"}`}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {resyncResult && (
+              <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
+                <p className="text-sm font-bold text-emerald-900">
+                  {resyncResult.fixed ?? 0} certificate{(resyncResult.fixed ?? 0) === 1 ? "" : "s"} fixed
+                </p>
+                <p className="mt-1 text-xs text-emerald-800">
+                  {resyncResult.alreadyCorrect} were already correct, {resyncResult.noLiveSource} had no live result to
+                  check against.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>

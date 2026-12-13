@@ -6,6 +6,8 @@ import {
   requiredDepositFor,
   tuitionFeeFor,
   receivedPaymentFilter,
+  DEPOSIT_RATE,
+  isExamPreparatoryPathway,
   isTravelPackagePathway,
 } from "@/lib/payment";
 import { planStatusForStudent, planSuppressesLock } from "@/lib/payment-plans";
@@ -15,6 +17,7 @@ import { batchFromAdmission } from "@/lib/batch";
 import type { IntakeStartDayOverrides } from "@/lib/intake";
 import { readIntakeStartDayOverrides } from "@/lib/intake-server";
 import { travelPackageChargesForAccess } from "@/lib/travel-package";
+import { sumPaidTowardLevel } from "@/lib/payment-level";
 
 /**
  * The exact Prisma field set the payment gate needs off a Student, as a
@@ -154,9 +157,24 @@ export function accessFromStudent(
     : null;
   const alreadyStarted = Boolean(classesStarted && !Number.isNaN(classesStarted.getTime()) && classesStarted.getTime() <= Date.now());
   const liveRequiredDeposit = requiredDepositFor(feeLookup);
-  const requiredDeposit =
-    isTravelPackagePathway(student.pathway) && alreadyStarted
-      ? Math.min(liveRequiredDeposit, totalPaid)
+  const levelFee = tuitionFeeFor(feeLookup);
+  const currentChargeOpenedAt = student.tuitionCharges.find(
+    (charge) => String(charge.level).toUpperCase() === String(student.level).toUpperCase() && !charge.legacyArrears,
+  )?.createdAt;
+  const paidThisLevel = sumPaidTowardLevel(student.payments, student.level, currentChargeOpenedAt);
+  // Exam prep is paid in full from here on. Someone already in class who
+  // cleared the old 60% deposit on THIS level is not locked out mid-course.
+  // Money from an earlier level does not count. Checkout still only offers
+  // whatever is left, in one payment.
+  const examPrepAlreadyIn =
+    isExamPreparatoryPathway(student.pathway) &&
+    alreadyStarted &&
+    paidThisLevel >= Math.round(levelFee * DEPOSIT_RATE) &&
+    paidThisLevel > 0;
+  const requiredDeposit = isTravelPackagePathway(student.pathway) && alreadyStarted
+    ? Math.min(liveRequiredDeposit, totalPaid)
+    : examPrepAlreadyIn
+      ? Math.min(liveRequiredDeposit, paidThisLevel)
       : liveRequiredDeposit;
 
   const result = deriveStudentAccess({

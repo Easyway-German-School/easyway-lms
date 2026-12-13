@@ -20,6 +20,16 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const report = readReport(sheet?.report);
   if (!report) return NextResponse.json({ error: "Result report not found" }, { status: 404 });
 
-  const bytes = await buildResultReportPdf([report], { schoolName: await schoolNameFor(session.user.id) });
-  return pdfResponse(bytes, reportFileName([report]));
+  try {
+    const bytes = await buildResultReportPdf([report], { schoolName: await schoolNameFor(session.user.id) });
+    return pdfResponse(bytes, reportFileName([report]));
+  } catch (error) {
+    // A plain <a href> download link has no error handler on the client — if
+    // this threw uncaught, Next would render its generic HTML error page and
+    // a mobile browser expecting a PDF would just report "download failed"
+    // with nothing for the student to act on. A clear JSON error at least
+    // shows up as readable text instead of a silent failure.
+    console.error("Could not build result report PDF", id, error);
+    return NextResponse.json({ error: "Could not generate your result report PDF. Please try again." }, { status: 500 });
+  }
 }

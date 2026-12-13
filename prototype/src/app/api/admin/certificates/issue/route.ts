@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireCapability } from "@/lib/admin-roles";
 import { issueCertificateForStudent } from "@/lib/certificates";
-import { KIND, notify } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +126,9 @@ export async function POST(request: Request) {
     // students the same serial — and the serial is printed on the document and
     // unique in the database, so the duplicates would fail at write time after
     // some had already succeeded.
+    // issueCertificateForStudent notifies the student itself on a fresh
+    // create (src/lib/certificates.ts) — one notify path for every route that
+    // can mint a certificate, so this bulk tool does not need its own copy.
     const result = await issueCertificateForStudent(student.id);
     if (result.issued) {
       issued.push({
@@ -135,29 +137,6 @@ export async function POST(request: Request) {
         certificateId: result.certificateId,
         created: result.created,
       });
-
-      // Only tell them about a document that did not exist a moment ago.
-      // Re-running a bulk issue is safe and idempotent, and it must not send a
-      // second congratulations to everybody who was already done.
-      if (result.created) {
-        await notify({
-          to: { studentIds: [student.id] },
-          kind: KIND.certificateIssued,
-          title: "Your certificate is ready",
-          message: `Your ${student.level} certificate has been issued.`,
-          emailBody: `Your ${student.level} certificate has been issued. Open it from the Certificates page to view, print or share it — it carries a serial and a verification link an employer or consulate can check.`,
-          link: "/certificates",
-          push: true,
-          // Re-running a bulk issue is safe and idempotent; this stops the
-          // second run congratulating anybody twice even if a row was somehow
-          // recreated.
-          dedupeKey: `certificate.issued:${result.certificateId}`,
-          senderId: gate.admin.userId,
-        }).catch(() => {
-          // A notification failure must not abort the run — the certificate is
-          // the thing that matters and it is already written.
-        });
-      }
     } else {
       skipped.push({ id: student.id, name: student.user?.name ?? "Unnamed", reason: result.reason });
     }

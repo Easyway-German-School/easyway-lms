@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { ArrowLeftIcon } from "@/components/icons";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 
 import CertificateDocument from "@/components/CertificateDocument";
+import ConfettiBurst from "@/components/ConfettiBurst";
 import { safeJson } from "@/lib/safe-json";
 import type { CertificateView } from "@/lib/certificates";
 import { DEFAULT_CERTIFICATE_TEMPLATE, type CertificateTemplate } from "@/lib/certificate-template";
@@ -31,8 +32,27 @@ import { DEFAULT_CERTIFICATE_TEMPLATE, type CertificateTemplate } from "@/lib/ce
  */
 
 export default function CertificatePrintPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="grid min-h-screen place-items-center app-canvas text-[var(--muted)]">
+          Preparing your certificate…
+        </main>
+      }
+    >
+      <CertificatePrintPageInner />
+    </Suspense>
+  );
+}
+
+function CertificatePrintPageInner() {
   const params = useParams<{ id: string }>();
   const id = params?.id;
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // Set only by the "your certificate is ready" notification link — an
+  // ordinary visit to a certificate already seen gets no confetti.
+  const [celebrating, setCelebrating] = useState(() => searchParams?.get("new") === "1");
 
   const [cert, setCert] = useState<CertificateView | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing">("loading");
@@ -44,6 +64,13 @@ export default function CertificatePrintPage() {
 
   useEffect(() => {
     setOrigin(window.location.origin);
+  }, []);
+
+  useEffect(() => {
+    // Strip ?new=1 once read, so a reload or a share of this exact URL does
+    // not replay the celebration.
+    if (celebrating) router.replace(`/certificates/${id}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once, on mount
   }, []);
 
   useEffect(() => {
@@ -94,6 +121,32 @@ export default function CertificatePrintPage() {
 
   return (
     <main className="app-canvas min-h-screen py-8">
+      {celebrating && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm print:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Congratulations, your certificate is ready"
+        >
+          <ConfettiBurst />
+          <div className="relative z-10 w-full max-w-md rounded-[28px] bg-[var(--surface)] p-8 text-center shadow-2xl">
+            <p className="text-5xl">🎉</p>
+            <h2 className="mt-3 text-2xl font-black tracking-tight text-[var(--foreground)]">Congratulations!</h2>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              Your {cert.level} {cert.title.toLowerCase()} is ready. Scroll down to see it, download it or print it —
+              it&apos;s yours to keep.
+            </p>
+            <button
+              type="button"
+              onClick={() => setCelebrating(false)}
+              className="mt-6 w-full rounded-full btn-glow px-6 py-3 text-sm font-bold text-white shadow-lg transition hover:brightness-110"
+            >
+              Show me my certificate
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* The toolbar must not print — hence `print:hidden` on every part of it. */}
       <div className="mx-auto mb-6 flex max-w-[1180px] flex-wrap items-center justify-between gap-4 px-6 print:hidden">
         <div>
