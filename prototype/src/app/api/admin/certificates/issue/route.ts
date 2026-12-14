@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireCapability } from "@/lib/admin-roles";
 import { issueCertificateForStudent } from "@/lib/certificates";
+import { batchFromAdmission } from "@/lib/batch";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Issue certificates to an audience: one student, a level, a branch, or everyone.
+ * Issue certificates to an audience: one student, a level, a branch, a batch, or everyone.
  *
  * Certificates could only ever be minted one at a time, by the student
  * themselves, by opening their own certificates page. So the end of a term
@@ -21,22 +22,25 @@ export const dynamic = "force-dynamic";
  */
 
 type Audience = {
-  scope: "student" | "level" | "branch" | "all";
+  scope: "student" | "level" | "branch" | "batch" | "all";
   studentId?: string | null;
   level?: string | null;
   branchId?: string | null;
+  /** Bare month name off `admission.batch`, e.g. "October" — see lib/batch.ts. */
+  batch?: string | null;
   /** Skip students who already hold a certificate for the level they are on. */
   onlyMissing?: boolean;
 };
 
 function readAudience(body: Record<string, unknown>): Audience | null {
   const scope = String(body.scope ?? "");
-  if (!["student", "level", "branch", "all"].includes(scope)) return null;
+  if (!["student", "level", "branch", "batch", "all"].includes(scope)) return null;
   return {
     scope: scope as Audience["scope"],
     studentId: typeof body.studentId === "string" ? body.studentId : null,
     level: typeof body.level === "string" ? body.level.toUpperCase() : null,
     branchId: typeof body.branchId === "string" ? body.branchId : null,
+    batch: typeof body.batch === "string" ? body.batch.trim() : null,
     onlyMissing: body.onlyMissing !== false,
   };
 }
@@ -74,12 +78,23 @@ export async function POST(request: Request) {
     // branch is still reachable in one go.
     if (audience.level) where.level = audience.level;
   }
+  if (audience.scope === "batch") {
+    if (!audience.batch) {
+      return NextResponse.json({ error: "batch is required" }, { status: 400 });
+    }
+    // Same optional narrowing as branch — "the October batch" usually means
+    // one level too, but the whole intake is still reachable without it.
+    if (audience.level) where.level = audience.level;
+  }
 
   const students = await prisma.student.findMany({
     where,
     select: {
       id: true,
       level: true,
+      // Only read for the "batch" scope below — `batchFromAdmission` reads
+      // this JSON blob the same way /admin/cohorts groups students by it.
+      admission: true,
       user: { select: { name: true, email: true } },
       branch: { select: { name: true } },
       certificates: { select: { id: true, level: true, revokedAt: true } },
@@ -87,7 +102,12 @@ export async function POST(request: Request) {
     orderBy: { createdAt: "asc" },
   });
 
-  const candidates = students.filter((student) => {
+  const inBatch =
+    audience.scope === "batch"
+      ? students.filter((student) => batchFromAdmission(student.admission) === audience.batch)
+      : students;
+
+  const candidates = inBatch.filter((student) => {
     if (!audience.onlyMissing) return true;
     return !student.certificates.some(
       (certificate) => certificate.level === student.level.toUpperCase() && !certificate.revokedAt,
@@ -104,9 +124,9 @@ export async function POST(request: Request) {
   if (body.confirm !== true) {
     return NextResponse.json({
       preview: true,
-      matched: students.length,
+      matched: inBatch.length,
       willIssue: candidates.length,
-      alreadyHave: students.length - candidates.length,
+      alreadyHave: inBatch.length - candidates.length,
       sample: candidates.slice(0, 25).map((student) => ({
         id: student.id,
         name: student.user?.name ?? "Unnamed",
@@ -144,7 +164,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     preview: false,
-    matched: students.length,
+    matched: inBatch.length,
     issued: issued.length,
     created: issued.filter((entry) => entry.created).length,
     skipped,

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { readReport } from "@/lib/score-sheet-server";
 import { schoolNameFor } from "@/lib/score-sheet-access";
 import { buildResultReportPdf, pdfResponse, reportFileName } from "@/lib/result-report-pdf";
+import { loadResultReportTemplate } from "@/lib/result-report-template";
 
 /** One of the signed-in student's own sent reports, as a PDF. */
 export const dynamic = "force-dynamic";
@@ -21,7 +22,11 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!report) return NextResponse.json({ error: "Result report not found" }, { status: 404 });
 
   try {
-    const bytes = await buildResultReportPdf([report], { schoolName: await schoolNameFor(session.user.id) });
+    const [schoolName, template] = await Promise.all([
+      schoolNameFor(session.user.id),
+      loadResultReportTemplate(),
+    ]);
+    const bytes = await buildResultReportPdf([report], { schoolName, template });
     return pdfResponse(bytes, reportFileName([report]));
   } catch (error) {
     // A plain <a href> download link has no error handler on the client — if

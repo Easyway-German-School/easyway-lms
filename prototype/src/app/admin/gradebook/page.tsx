@@ -123,6 +123,10 @@ export default function AdminGradebookPage() {
             <a className="underline" href="/admin/marking">
               marking queue
             </a>
+            . To change what the result report itself says — wording, stamp, colour — open{" "}
+            <a className="underline" href="/admin/gradebook/template">
+              design &amp; wording
+            </a>
             .
           </p>
           <div className="mt-3 flex gap-2">
