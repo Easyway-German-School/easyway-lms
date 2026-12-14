@@ -16,8 +16,6 @@
  * than a new table for one more JSON blob.
  */
 
-import { prisma } from "@/lib/prisma";
-
 export type ResultReportTemplate = {
   /** Printed above the score table, e.g. "Ergebnisse" or "Results". */
   sectionTitle: string;
@@ -56,12 +54,6 @@ export const DEFAULT_RESULT_REPORT_TEMPLATE: ResultReportTemplate = {
   stampUrl: "/brand/principal-stamp.png",
   showStamp: true,
 };
-
-/** The one stored row, same `CertificateTemplate` table as the certificate editor. */
-export async function loadResultReportTemplate(): Promise<ResultReportTemplate> {
-  const row = await prisma.certificateTemplate.findFirst({ where: { key: "result-report" } });
-  return parseResultReportTemplate(row?.settings);
-}
 
 /**
  * Merged over the defaults, field by field — same rule as

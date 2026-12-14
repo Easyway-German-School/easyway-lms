@@ -5,7 +5,7 @@ import { requireCapability, scopedBranchIds } from "@/lib/admin-roles";
 import { resolveRoster, UNASSIGNED_MESSAGE } from "@/lib/lecturer-roster";
 import { buildReports, readCourseDates, readStudentIds, sendReports } from "@/lib/score-sheet-server";
 import { buildResultReportPdf, pdfResponse, reportFileName } from "@/lib/result-report-pdf";
-import { loadResultReportTemplate } from "@/lib/result-report-template";
+import { loadResultReportTemplate } from "@/lib/result-report-template-server";
 
 /**
  * Who may reach which students in the gradebook, and the two things both

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { readReport } from "@/lib/score-sheet-server";
 import { schoolNameFor } from "@/lib/score-sheet-access";
 import { buildResultReportPdf, pdfResponse, reportFileName } from "@/lib/result-report-pdf";
-import { loadResultReportTemplate } from "@/lib/result-report-template";
+import { loadResultReportTemplate } from "@/lib/result-report-template-server";
 
 /** One of the signed-in student's own sent reports, as a PDF. */
 export const dynamic = "force-dynamic";
