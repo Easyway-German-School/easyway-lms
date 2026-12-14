@@ -31,8 +31,7 @@ export type ResultReportTemplate = {
   footerNote: string;
 
   accentColor: string;
-  /** The office's own ink stamp, over the verdict. Blank hides it. */
-  stampUrl: string;
+  /** The office's own ink stamp image is fixed brand art (src/lib/pdf-brand.ts) — this only toggles it on the verdict. */
   showStamp: boolean;
 };
 
@@ -51,7 +50,6 @@ export const DEFAULT_RESULT_REPORT_TEMPLATE: ResultReportTemplate = {
   footerNote: "",
 
   accentColor: "#D81E22",
-  stampUrl: "/brand/principal-stamp.png",
   showStamp: true,
 };
 

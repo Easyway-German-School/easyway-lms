@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const audience = readAudience(body);
   if (!audience) {
-    return NextResponse.json({ error: "scope must be student, level, branch or all" }, { status: 400 });
+    return NextResponse.json({ error: "scope must be student, level, branch, batch or all" }, { status: 400 });
   }
 
   const where: Record<string, unknown> = {};
