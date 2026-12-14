@@ -5,6 +5,7 @@ import { requireCapability, scopedBranchIds } from "@/lib/admin-roles";
 import { resolveRoster, UNASSIGNED_MESSAGE } from "@/lib/lecturer-roster";
 import { buildReports, readCourseDates, readStudentIds, sendReports } from "@/lib/score-sheet-server";
 import { buildResultReportPdf, pdfResponse, reportFileName } from "@/lib/result-report-pdf";
+import { loadResultReportTemplate } from "@/lib/result-report-template";
 
 /**
  * Who may reach which students in the gradebook, and the two things both
@@ -98,6 +99,10 @@ export async function handlePdf(request: Request, reach: Reach): Promise<Respons
   if (reports.length === 0) {
     return NextResponse.json({ error: "None of these students has all their marks in yet." }, { status: 400 });
   }
-  const bytes = await buildResultReportPdf(reports, { schoolName: await schoolNameFor(reach.userId) });
+  const [schoolName, template] = await Promise.all([
+    schoolNameFor(reach.userId),
+    loadResultReportTemplate(),
+  ]);
+  const bytes = await buildResultReportPdf(reports, { schoolName, template });
   return pdfResponse(bytes, reportFileName(reports));
 }

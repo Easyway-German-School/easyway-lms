@@ -1,12 +1,20 @@
-import { PDFDocument, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { HAIRLINE, INK, MUTED, RED, SCHOOL_CONTACT, embedBrandArt, isEasywayBrand, type BrandArt } from "@/lib/pdf-brand";
 import {
   coursePeriod,
   REPORT_ROWS,
   REPORT_SKILL_MAX,
-  verdictFor,
   type ResultReportData,
 } from "@/lib/score-sheet";
+import { DEFAULT_RESULT_REPORT_TEMPLATE, type ResultReportTemplate } from "@/lib/result-report-template";
+
+/** #rrggbb -> pdf-lib's 0-1 rgb(), falling back to the house red on anything unparsable. */
+function hexColor(hex: string) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  const value = match ? match[1] : "D81E22";
+  const channel = (offset: number) => parseInt(value.slice(offset, offset + 2), 16) / 255;
+  return rgb(channel(0), channel(2), channel(4));
+}
 
 /**
  * The result report as a PDF, laid out like the school's own sheet: level,
@@ -130,6 +138,7 @@ function drawReport(
   school: string,
   mark: PDFImage | null,
   stamp: PDFImage | null,
+  template: ResultReportTemplate,
 ) {
   const { regular, bold } = fonts;
   const text = (value: string, x: number, y: number, size: number, font = regular, color = INK) =>
@@ -162,19 +171,21 @@ function drawReport(
   const nameWidth = regular.widthOfTextAtSize(composeForPdf(report.studentName, regular).plain, maxName);
   text(report.studentName, LEFT, y, nameWidth > WIDTH ? (maxName * WIDTH) / nameWidth : maxName);
   y -= 48;
-  text("Ergebnisse", LEFT, y, 18);
+  const accent = hexColor(template.accentColor);
+  text(template.sectionTitle, LEFT, y, 18, bold, accent);
+  page.drawLine({ start: { x: LEFT, y: y - 10 }, end: { x: LEFT + 46, y: y - 10 }, thickness: 2, color: accent });
   y -= 46;
 
   // Table.
   const columns = [WIDTH * 0.38, WIDTH * 0.31, WIDTH * 0.31];
   const rowHeight = 25;
   const rows: Array<{ cells: [string, string, string]; strong?: boolean }> = [
-    { cells: ["", "erreichte Punktzahl", "maximale Punktzahl"] },
+    { cells: ["", template.scoreColumnLabel, template.maxColumnLabel] },
     ...REPORT_ROWS.map(({ skill, label }) => ({
       cells: [label, String(report.skills[skill]), String(REPORT_SKILL_MAX)] as [string, string, string],
     })),
     {
-      cells: ["GESAMTPUNKTZAHL", String(report.total), String(REPORT_SKILL_MAX * REPORT_ROWS.length)],
+      cells: [template.totalRowLabel, String(report.total), String(REPORT_SKILL_MAX * REPORT_ROWS.length)],
       strong: true,
     },
   ];
@@ -189,10 +200,10 @@ function drawReport(
   }
 
   y -= 58;
-  const verdict = verdictFor(report.passed);
+  const verdict = report.passed ? template.passLabel : template.failLabel;
   text("=", LEFT, y, 20);
   const verdictX = LEFT + 22;
-  text(verdict, verdictX, y, 20, bold);
+  text(verdict, verdictX, y, 20, bold, report.passed ? accent : INK);
   page.drawLine({
     start: { x: verdictX, y: y - 4 },
     end: { x: verdictX + bold.widthOfTextAtSize(verdict, 20), y: y - 4 },
@@ -202,7 +213,7 @@ function drawReport(
 
   // The office's own ink stamp, over the verdict the way it lands on a printed
   // sheet — not a decoration bolted on separately from what it is stamping.
-  if (stamp) {
+  if (stamp && template.showStamp) {
     const stampW = 118;
     const stampH = (stamp.height / stamp.width) * stampW;
     page.drawImage(stamp, {
@@ -212,6 +223,11 @@ function drawReport(
       height: stampH,
       opacity: 0.92,
     });
+  }
+
+  if (template.footerNote) {
+    y -= 32;
+    text(template.footerNote, LEFT, y, 9.5, regular, MUTED);
   }
 
   if (report.studentCode) text(`Student ID: ${report.studentCode}`, LEFT, 92, 9.5, regular, MUTED);
@@ -224,7 +240,7 @@ function drawReport(
 
 export async function buildResultReportPdf(
   reports: ResultReportData[],
-  options: { schoolName?: string | null } = {},
+  options: { schoolName?: string | null; template?: ResultReportTemplate } = {},
 ): Promise<Buffer> {
   const doc = await PDFDocument.create();
   const fonts: Fonts = {
@@ -235,9 +251,10 @@ export async function buildResultReportPdf(
   const easyway = isEasywayBrand(options.schoolName);
   const art: BrandArt | null = easyway ? await embedBrandArt(doc) : null;
   const school = options.schoolName?.trim() || "Easyway German Language School";
+  const template = options.template ?? DEFAULT_RESULT_REPORT_TEMPLATE;
 
   for (const report of reports) {
-    drawReport(doc.addPage(PAGE), fonts, report, school, art?.mark ?? null, art?.stamp ?? null);
+    drawReport(doc.addPage(PAGE), fonts, report, school, art?.mark ?? null, art?.stamp ?? null, template);
   }
   doc.setTitle(
     reports.length === 1 ? `${reports[0].level} result - ${reports[0].studentName}` : "Result reports",

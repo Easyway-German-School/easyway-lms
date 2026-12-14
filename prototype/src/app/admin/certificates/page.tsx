@@ -155,7 +155,8 @@ export default function AdminCertificatesPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [scope, setScope] = useState<"student" | "level" | "branch" | "all">("level");
+  const [scope, setScope] = useState<"student" | "level" | "branch" | "batch" | "all">("level");
+  const [batchName, setBatchName] = useState("");
   const [level, setLevel] = useState("A1");
   const [branchId, setBranchId] = useState("");
   const [studentQuery, setStudentQuery] = useState("");
@@ -281,12 +282,13 @@ export default function AdminCertificatesPage() {
   const audience = useMemo(
     () => ({
       scope,
-      level: scope === "level" || (scope === "branch" && level) ? level : null,
+      level: scope === "level" || ((scope === "branch" || scope === "batch") && level) ? level : null,
       branchId: scope === "branch" ? branchId : null,
       studentId: scope === "student" ? studentId : null,
+      batch: scope === "batch" ? batchName.trim() : null,
       onlyMissing,
     }),
-    [scope, level, branchId, studentId, onlyMissing],
+    [scope, level, branchId, studentId, batchName, onlyMissing],
   );
 
   async function runPreview() {
@@ -598,6 +600,7 @@ export default function AdminCertificatesPage() {
                     { id: "student", label: "One student" },
                     { id: "level", label: "A level" },
                     { id: "branch", label: "A branch" },
+                    { id: "batch", label: "A batch" },
                     { id: "all", label: "Everyone" },
                   ] as const
                 ).map((option) => (
@@ -656,6 +659,39 @@ export default function AdminCertificatesPage() {
                 </div>
               )}
 
+              {scope === "batch" && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+                      Batch (e.g. October)
+                    </span>
+                    <input
+                      value={batchName}
+                      onChange={(event) => setBatchName(event.target.value)}
+                      placeholder="October"
+                      className="mt-1.5 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--muted)]">
+                      Level (optional)
+                    </span>
+                    <select
+                      value={level}
+                      onChange={(event) => setLevel(event.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm"
+                    >
+                      <option value="">Every level</option>
+                      {LEVELS.map((entry) => (
+                        <option key={entry} value={entry}>
+                          {entry}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+
               {(scope === "level" || scope === "branch") && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {scope === "branch" && (
@@ -704,7 +740,12 @@ export default function AdminCertificatesPage() {
               <button
                 type="button"
                 onClick={() => void runPreview()}
-                disabled={issuing || (scope === "student" && !studentId) || (scope === "branch" && !branchId)}
+                disabled={
+                  issuing ||
+                  (scope === "student" && !studentId) ||
+                  (scope === "branch" && !branchId) ||
+                  (scope === "batch" && !batchName.trim())
+                }
                 className="rounded-full border border-[var(--border)] px-6 py-2.5 text-sm font-bold disabled:opacity-50"
               >
                 {issuing ? "Checking…" : "Check who this reaches"}
