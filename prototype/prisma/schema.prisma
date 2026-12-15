@@ -2473,6 +2473,13 @@ model PromoCode {
   /// the umbrella for all four; student_referral codes never set this.
   partnerType String?
 
+  /// Only meaningful when type is "influencer". True for a tagged partner
+  /// company (a travel agency, corporate referral partner, etc.) — the
+  /// confirmed 2026-12-15 referral bonus structure pays a higher rate to a
+  /// partner company than to an individual ambassador/influencer/other
+  /// partner. See src/lib/growth/referral-bonus.ts.
+  isPartnerCompany Boolean @default(false)
+
   /// Where to send this partner's commission. Free text, entered by the
   /// partner themselves from their own dashboard, or by an admin on their
   /// behalf — this is not a payment rail integration, just what the office

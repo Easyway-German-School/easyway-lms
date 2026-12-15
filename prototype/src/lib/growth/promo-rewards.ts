@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { nextLevelAfter } from "@/lib/levels";
 import { isTuitionPayment } from "@/lib/payment";
 import { resolveCommissionAmount, resolveStudentReferralReward } from "@/lib/promo-pricing";
+import { programmeTypeForPathway } from "@/lib/programme-type";
+import { referralBonusAmount } from "@/lib/growth/referral-bonus";
 
 /**
  * Accrue a PromoPayout (influencer commission, or a student referrer's
@@ -35,14 +37,27 @@ export async function recordPromoRewardForPayment(paymentId: string): Promise<vo
 
   const code = await prisma.promoCode.findUnique({
     where: { id: redemption.promoCodeId },
-    select: { type: true, commissionPercent: true, commissionFlat: true, ownerStudentId: true },
+    select: { type: true, commissionPercent: true, commissionFlat: true, ownerStudentId: true, isPartnerCompany: true },
   });
   if (!code) return;
 
-  const amount =
-    code.type === "student_referral"
-      ? resolveStudentReferralReward(code, payment.amount)
-      : resolveCommissionAmount(code, payment.amount);
+  let amount: number;
+  if (code.type === "student_referral") {
+    amount = resolveStudentReferralReward(code, payment.amount);
+  } else if (code.commissionPercent != null || code.commissionFlat != null) {
+    // An admin-negotiated custom rate on this specific code overrides the
+    // standard Ambassador & Influencer Program bonus table below.
+    amount = resolveCommissionAmount(code, payment.amount);
+  } else {
+    const referredStudent = await prisma.student.findUnique({
+      where: { id: payment.studentId },
+      select: { pathway: true },
+    });
+    amount = referralBonusAmount({
+      isPartnerCompany: code.isPartnerCompany,
+      programmeType: programmeTypeForPathway(referredStudent?.pathway),
+    });
+  }
   if (amount <= 0) return;
 
   let creditLevel: string | null = null;
