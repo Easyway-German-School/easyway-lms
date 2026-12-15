@@ -33,6 +33,7 @@ export async function GET() {
       ownerStudent: { select: { user: { select: { name: true, email: true } } } },
       ownerUser: { select: { id: true, name: true, email: true } },
       _count: { select: { redemptions: true } },
+      payouts: { select: { amount: true, status: true } },
     },
   });
 

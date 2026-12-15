@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { RefreshIcon, CheckIcon, HelpIcon, SparklesIcon, StarIcon } from "@/components/icons";
 import { REFERRAL_BONUS_TABLE } from "@/lib/growth/referral-bonus";
+import { programmeLabel, programmeTypeForPathway } from "@/lib/programme-type";
 
 /**
  * ONE dashboard, two doors in — see /api/admin/influencer's GET comment.
@@ -33,7 +34,7 @@ type Payout = {
 type Redemption = {
   id: string;
   createdAt: string;
-  redeemedByStudent: { id: string; user: { name: string | null; email?: string } };
+  redeemedByStudent: { id: string; pathway: string | null; user: { name: string | null; email?: string } };
   payouts: Payout[];
 };
 
@@ -90,6 +91,17 @@ function commissionLabel(code: Code): string {
 
   const table = code.isPartnerCompany ? REFERRAL_BONUS_TABLE.partnerCompany : REFERRAL_BONUS_TABLE.other;
   return `You earn ${naira(table.travel_package)} per Travel Package sign-up, ${naira(table.class)} per class sign-up`;
+}
+
+/**
+ * What a still-pending redemption is expected to pay once it's activated —
+ * null when the code has a custom commissionPercent/commissionFlat override,
+ * since that's a percent of a payment amount nobody's made yet.
+ */
+function estimatedBonus(code: Code, pathway: string | null): number | null {
+  if (code.commissionPercent != null || code.commissionFlat != null) return null;
+  const table = code.isPartnerCompany ? REFERRAL_BONUS_TABLE.partnerCompany : REFERRAL_BONUS_TABLE.other;
+  return programmeTypeForPathway(pathway) === "travel_package" ? table.travel_package : table.class;
 }
 
 function BankDetailsCard({ code, editable, onSave }: { code: Code; editable: boolean; onSave: (v: { payoutBankName: string; payoutAccountNumber: string; payoutAccountName: string }) => Promise<void> }) {
@@ -562,8 +574,19 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
                       <ul className="mt-2 divide-y divide-[var(--border)] text-sm">
                         {pending.map((r) => (
                           <li key={r.id} className="flex items-center justify-between gap-2 py-2">
-                            <span>{mode === "admin" ? r.redeemedByStudent.user.name || "Student" : firstName(r.redeemedByStudent.user.name)}</span>
-                            <span className="text-xs text-[var(--muted)]">signed up {date(r.createdAt)} — no credit yet</span>
+                            <span>
+                              {mode === "admin" ? r.redeemedByStudent.user.name || "Student" : firstName(r.redeemedByStudent.user.name)}
+                              <span className="ml-2 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                                {programmeLabel(r.redeemedByStudent.pathway)}
+                              </span>
+                            </span>
+                            <span className="text-xs text-[var(--muted)]">
+                              signed up {date(r.createdAt)} — no credit yet
+                              {(() => {
+                                const estimate = estimatedBonus(code, r.redeemedByStudent.pathway);
+                                return estimate != null ? ` (~${naira(estimate)} once they pay)` : "";
+                              })()}
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -581,7 +604,12 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
                           return (
                             <li key={r.id} className="space-y-1.5 py-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-semibold">{mode === "admin" ? r.redeemedByStudent.user.name || "Student" : firstName(r.redeemedByStudent.user.name)}</span>
+                                <span className="font-semibold">
+                                  {mode === "admin" ? r.redeemedByStudent.user.name || "Student" : firstName(r.redeemedByStudent.user.name)}
+                                  <span className="ml-2 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted)]">
+                                    {programmeLabel(r.redeemedByStudent.pathway)}
+                                  </span>
+                                </span>
                                 <div className="flex items-center gap-2">
                                   <span className="font-semibold tabular-nums">{naira(payout.amount)}</span>
                                   <span
