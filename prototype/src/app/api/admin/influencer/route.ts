@@ -57,6 +57,7 @@ export async function GET(req: NextRequest) {
           redeemedByStudent: {
             select: {
               id: true,
+              pathway: true,
               user: { select: { name: true, email: targetUserId ? true : false } },
             },
           },

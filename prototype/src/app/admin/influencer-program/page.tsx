@@ -26,7 +26,10 @@ type Code = {
   ownerUser: { id: string; name: string | null; email: string } | null;
   ownerStudent: unknown;
   _count: { redemptions: number };
+  payouts: { amount: number; status: "pending" | "approved" | "credited" }[];
 };
+
+const naira = (value: number) => `₦${Math.round(value).toLocaleString("en-NG")}`;
 
 const PARTNER_TYPE_LABEL: Record<string, string> = {
   influencer: "Influencer",
@@ -92,6 +95,19 @@ export default function InfluencerProgramHubPage() {
     () => (codes ?? []).filter((c) => typeFilter === "all" || (c.partnerType ?? "influencer") === typeFilter),
     [codes, typeFilter],
   );
+
+  // Program-wide totals across every partner — the finance desk's "how much
+  // does this whole program owe, right now" view, same amounts the payments
+  // desk approves/credits one at a time from each partner's own dashboard.
+  const totals = useMemo(() => {
+    const payouts = filtered.flatMap((c) => c.payouts);
+    return {
+      signups: filtered.reduce((s, c) => s + c._count.redemptions, 0),
+      pending: payouts.filter((p) => p.status === "pending").reduce((s, p) => s + p.amount, 0),
+      approved: payouts.filter((p) => p.status === "approved").reduce((s, p) => s + p.amount, 0),
+      credited: payouts.filter((p) => p.status === "credited").reduce((s, p) => s + p.amount, 0),
+    };
+  }, [filtered]);
 
   /**
    * Resend the partner's login — a fresh generated password, emailed with a
@@ -193,6 +209,21 @@ export default function InfluencerProgramHubPage() {
 
         {error ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p> : null}
         {notice ? <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">{notice}</p> : null}
+
+        {/* Program-wide — every partner's numbers added together, not just one. */}
+        <section className="grid gap-3 sm:grid-cols-4">
+          {[
+            { label: "Sign-ups", value: totals.signups.toLocaleString() },
+            { label: "Pending to pay", value: naira(totals.pending) },
+            { label: "Approved, not yet paid", value: naira(totals.approved) },
+            { label: "Paid out", value: naira(totals.credited) },
+          ].map((m) => (
+            <div key={m.label} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{m.label}</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[var(--foreground)]">{loading ? "…" : m.value}</p>
+            </div>
+          ))}
+        </section>
         {generatedPassword ? (
           <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
             <p className="font-bold">The welcome email could not be sent to {generatedPassword.email}.</p>
@@ -315,6 +346,9 @@ export default function InfluencerProgramHubPage() {
                           {c.status}
                         </span>
                         <span className="text-sm tabular-nums text-[var(--muted)]">{c._count.redemptions} sign-ups</span>
+                        <span className="text-sm font-semibold tabular-nums text-[var(--muted)]">
+                          {naira(c.payouts.filter((p) => p.status !== "credited").reduce((s, p) => s + p.amount, 0))} owed
+                        </span>
                         <button
                           type="button"
                           onClick={() => void resendLoginEmail(c)}
