@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { RefreshIcon, CheckIcon, HelpIcon, SparklesIcon, StarIcon } from "@/components/icons";
+import { REFERRAL_BONUS_TABLE } from "@/lib/growth/referral-bonus";
 
 /**
  * ONE dashboard, two doors in — see /api/admin/influencer's GET comment.
@@ -42,6 +43,7 @@ type Code = {
   label: string | null;
   status: "active" | "paused" | "revoked";
   partnerType: "influencer" | "travel_agent" | "ambassador" | "other" | null;
+  isPartnerCompany: boolean;
   discountPercent: number | null;
   discountFlat: number | null;
   commissionPercent: number | null;
@@ -73,11 +75,21 @@ function discountLabel(code: Code): string {
   return parts.length ? `${parts.join(" + ")} off for new students` : "No discount configured yet";
 }
 
+/**
+ * Most codes have no custom commissionPercent/commissionFlat set — they run
+ * on the standard Ambassador & Influencer Program bonus table instead (see
+ * src/lib/growth/referral-bonus.ts), which pays by what the referred
+ * candidate signs up for rather than a flat rate on every sign-up. A code
+ * with an admin-negotiated custom rate still shows that instead.
+ */
 function commissionLabel(code: Code): string {
   const parts: string[] = [];
   if (code.commissionPercent) parts.push(`${code.commissionPercent}%`);
   if (code.commissionFlat) parts.push(naira(code.commissionFlat));
-  return parts.length ? `You earn ${parts.join(" + ")} per paying sign-up` : "No commission configured yet";
+  if (parts.length) return `You earn ${parts.join(" + ")} per paying sign-up`;
+
+  const table = code.isPartnerCompany ? REFERRAL_BONUS_TABLE.partnerCompany : REFERRAL_BONUS_TABLE.other;
+  return `You earn ${naira(table.travel_package)} per Travel Package sign-up, ${naira(table.class)} per class sign-up`;
 }
 
 function BankDetailsCard({ code, editable, onSave }: { code: Code; editable: boolean; onSave: (v: { payoutBankName: string; payoutAccountNumber: string; payoutAccountName: string }) => Promise<void> }) {
@@ -268,11 +280,6 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
     };
   }, [codes]);
 
-  // Ambassadors are unpaid: no commission, no bank details, no payout
-  // tracking — just their link and who signed up with it. A partner mixing
-  // an ambassador code with a paid one still gets the full money view.
-  const allAmbassador = !!codes?.length && codes.every((c) => (c.partnerType ?? "influencer") === "ambassador");
-
   async function copyLink(code: string) {
     const link = `${window.location.origin}/auth/signup?promo=${encodeURIComponent(code)}`;
     try {
@@ -320,6 +327,22 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) return setError(body.error || "Could not update partner type.");
+      refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function setPartnerCompany(codeId: string, isPartnerCompany: boolean) {
+    setBusyId(codeId);
+    try {
+      const res = await fetch(`/api/admin/promo-codes/${codeId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPartnerCompany }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return setError(body.error || "Could not update partner company status.");
       refresh();
     } finally {
       setBusyId(null);
@@ -384,9 +407,7 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
               <p className="mt-2 max-w-md text-sm leading-6 text-white/55">
                 {mode === "admin"
                   ? `Viewing as the admin desk — ${codes?.[0]?.ownerUser.email ?? ""}`
-                  : allAmbassador
-                    ? "Your code, and who signed up with it."
-                    : "Your code, who signed up with it, and what you've earned."}
+                  : "Your code, who signed up with it, and what you've earned."}
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -416,16 +437,13 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
           card every other admin screen uses — a partner's own numbers are
           the whole point of this page, so they get the premium treatment
           rather than reading like an afterthought underneath it. */}
-      <section className={allAmbassador ? "grid gap-3 sm:max-w-xs" : "grid gap-3 sm:grid-cols-4"}>
-        {(allAmbassador
-          ? [{ label: "Sign-ups", value: totals.signups.toLocaleString(), highlight: false }]
-          : [
-              { label: "Sign-ups", value: totals.signups.toLocaleString(), highlight: false },
-              { label: "Pending to pay", value: totals.pendingToPay.toLocaleString(), highlight: false },
-              { label: "Paid", value: totals.paid.toLocaleString(), highlight: false },
-              { label: "Credit earned", value: naira(totals.pendingAmount + totals.approvedAmount + totals.creditedAmount), highlight: true },
-            ]
-        ).map((m) => (
+      <section className="grid gap-3 sm:grid-cols-4">
+        {[
+          { label: "Sign-ups", value: totals.signups.toLocaleString(), highlight: false },
+          { label: "Pending to pay", value: totals.pendingToPay.toLocaleString(), highlight: false },
+          { label: "Paid", value: totals.paid.toLocaleString(), highlight: false },
+          { label: "Credit earned", value: naira(totals.pendingAmount + totals.approvedAmount + totals.creditedAmount), highlight: true },
+        ].map((m) => (
           <div
             key={m.label}
             className={`relative overflow-hidden rounded-2xl p-[1px] ${m.highlight ? "shadow-[0_16px_40px_-20px_rgba(212,175,55,0.5)]" : ""}`}
@@ -462,6 +480,11 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
                       <StarIcon className="h-3 w-3" strokeWidth={1.8} />
                       {PARTNER_TYPE_LABEL[code.partnerType ?? "influencer"]}
                     </span>
+                    {code.isPartnerCompany ? (
+                      <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">
+                        Partner company
+                      </span>
+                    ) : null}
                   </div>
                   {code.label ? <p className="text-sm text-[var(--muted)]">{code.label}</p> : null}
                 </div>
@@ -492,6 +515,15 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
                       <button
                         type="button"
                         disabled={busyId === code.id}
+                        onClick={() => void setPartnerCompany(code.id, !code.isPartnerCompany)}
+                        className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs font-bold disabled:opacity-50"
+                        title="Partner companies earn the higher referral bonus rate"
+                      >
+                        {code.isPartnerCompany ? "Unmark partner company" : "Mark partner company"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === code.id}
                         onClick={() => void setStatus(code.id, code.status === "active" ? "paused" : "active")}
                         className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs font-bold disabled:opacity-50"
                       >
@@ -503,52 +535,26 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
               </div>
 
               {isAmbassador ? (
-                <>
-                  <div className="flex items-center gap-2 rounded-xl border border-amber-300/60 bg-gradient-to-r from-amber-50 to-white px-4 py-3">
-                    <SparklesIcon className="h-4 w-4 flex-none text-amber-600" />
-                    <p className="text-sm font-semibold text-amber-900">A valued voice for EasyWay — thank you for sharing us.</p>
-                  </div>
-                  <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
-                    <p className="text-sm font-bold">For your audience</p>
-                    <p className="mt-1 text-sm text-[var(--muted)]">{discountLabel(code)}</p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
-                      <p className="text-sm font-bold">For your audience</p>
-                      <p className="mt-1 text-sm text-[var(--muted)]">{discountLabel(code)}</p>
-                    </div>
-                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
-                      <p className="text-sm font-bold">For you</p>
-                      <p className="mt-1 text-sm text-[var(--muted)]">{commissionLabel(code)}</p>
-                    </div>
-                  </div>
-
-                  <BankDetailsCard code={code} editable onSave={(v) => saveBankDetails(code.id, v)} />
-                </>
-              )}
-
-              {isAmbassador ? (
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--foreground)]">Sign-ups ({code.redemptions.length})</h3>
-                  {!code.redemptions.length ? (
-                    <p className="py-3 text-sm text-[var(--muted)]">Nobody has signed up with this link yet.</p>
-                  ) : (
-                    <ul className="mt-2 divide-y divide-[var(--border)] text-sm">
-                      {code.redemptions.map((r) => (
-                        <li key={r.id} className="flex items-center justify-between gap-2 py-2">
-                          <span>{mode === "admin" ? r.redeemedByStudent.user.name || "Student" : firstName(r.redeemedByStudent.user.name)}</span>
-                          <span className="text-xs text-[var(--muted)]">signed up {date(r.createdAt)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                <div className="flex items-center gap-2 rounded-xl border border-amber-300/60 bg-gradient-to-r from-amber-50 to-white px-4 py-3">
+                  <SparklesIcon className="h-4 w-4 flex-none text-amber-600" />
+                  <p className="text-sm font-semibold text-amber-900">A valued voice for EasyWay — thank you for sharing us.</p>
                 </div>
-              ) : (
-                <>
-                  <div>
+              ) : null}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
+                  <p className="text-sm font-bold">For your audience</p>
+                  <p className="mt-1 text-sm text-[var(--muted)]">{discountLabel(code)}</p>
+                </div>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
+                  <p className="text-sm font-bold">For you</p>
+                  <p className="mt-1 text-sm text-[var(--muted)]">{commissionLabel(code)}</p>
+                </div>
+              </div>
+
+              <BankDetailsCard code={code} editable onSave={(v) => saveBankDetails(code.id, v)} />
+
+              <div>
                     <h3 className="text-sm font-bold text-amber-700">Pending — waiting to pay ({pending.length})</h3>
                     {!pending.length ? (
                       <p className="py-3 text-sm text-[var(--muted)]">Nobody waiting right now.</p>
@@ -626,8 +632,6 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
                       </ul>
                     )}
                   </div>
-                </>
-              )}
             </section>
           );
         })
@@ -636,7 +640,7 @@ export default function InfluencerDashboard({ mode, targetUserId }: { mode: "sel
       {mode === "self" ? (
         <>
           <HelpCard />
-          <GrowthCard isAmbassador={allAmbassador} />
+          <GrowthCard isAmbassador={!!codes?.length && codes.every((c) => (c.partnerType ?? "influencer") === "ambassador")} />
         </>
       ) : null}
     </main>

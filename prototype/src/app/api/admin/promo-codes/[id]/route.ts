@@ -69,7 +69,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     });
   }
 
-  const data: Record<string, number | string | null> = {};
+  const data: Record<string, number | string | boolean | null> = {};
 
   for (const field of EDITABLE_AMOUNT_FIELDS) {
     if (!(field in body)) continue;
@@ -101,6 +101,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "partnerType must be influencer, travel_agent, ambassador or other" }, { status: 400 });
     }
     data.partnerType = partnerType;
+  }
+
+  if ("isPartnerCompany" in body) {
+    data.isPartnerCompany = (body as Record<string, unknown>).isPartnerCompany === true;
   }
 
   for (const field of ["payoutBankName", "payoutAccountNumber", "payoutAccountName"] as const) {

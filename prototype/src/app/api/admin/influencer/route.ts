@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
       label: true,
       status: true,
       partnerType: true,
+      isPartnerCompany: true,
       discountPercent: true,
       discountFlat: true,
       commissionPercent: true,

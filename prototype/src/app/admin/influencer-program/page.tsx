@@ -21,6 +21,7 @@ type Code = {
   type: "student_referral" | "influencer";
   status: "active" | "paused" | "revoked";
   partnerType: "influencer" | "travel_agent" | "ambassador" | "other" | null;
+  isPartnerCompany: boolean;
   label: string | null;
   ownerUser: { id: string; name: string | null; email: string } | null;
   ownerStudent: unknown;
@@ -53,6 +54,7 @@ export default function InfluencerProgramHubPage() {
     code: "",
     label: "",
     partnerType: "influencer" as (typeof PARTNER_TYPES)[number],
+    isPartnerCompany: false,
     discountPercent: "",
     discountFlat: "",
     commissionPercent: "",
@@ -144,6 +146,7 @@ export default function InfluencerProgramHubPage() {
           ownerEmail: form.ownerEmail,
           ownerName: form.ownerName,
           partnerType: form.partnerType,
+          isPartnerCompany: form.isPartnerCompany,
           discountPercent: form.discountPercent || null,
           discountFlat: form.discountFlat || null,
           commissionPercent: form.commissionPercent || null,
@@ -155,7 +158,7 @@ export default function InfluencerProgramHubPage() {
       if (body.generatedPassword) {
         setGeneratedPassword({ email: form.ownerEmail.trim().toLowerCase(), password: body.generatedPassword });
       }
-      setForm({ ownerName: "", ownerEmail: "", code: "", label: "", partnerType: "influencer", discountPercent: "", discountFlat: "", commissionPercent: "", commissionFlat: "" });
+      setForm({ ownerName: "", ownerEmail: "", code: "", label: "", partnerType: "influencer", isPartnerCompany: false, discountPercent: "", discountFlat: "", commissionPercent: "", commissionFlat: "" });
       setShowForm(false);
       refresh("Partner added.");
     } catch (cause) {
@@ -235,7 +238,10 @@ export default function InfluencerProgramHubPage() {
                 Display label (optional)
                 <input value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} placeholder="John's audience" className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm" />
               </label>
-              <div />
+              <label className="flex items-center gap-2 self-end pb-2 text-sm font-semibold">
+                <input type="checkbox" checked={form.isPartnerCompany} onChange={(e) => setForm((f) => ({ ...f, isPartnerCompany: e.target.checked }))} />
+                Partner company (higher referral bonus rate)
+              </label>
               <label className="text-sm font-semibold">
                 Student discount — %
                 <input type="number" min={0} value={form.discountPercent} onChange={(e) => setForm((f) => ({ ...f, discountPercent: e.target.value }))} className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm" />
@@ -296,6 +302,11 @@ export default function InfluencerProgramHubPage() {
                           <StarIcon className="h-3 w-3" strokeWidth={1.8} />
                           {PARTNER_TYPE_LABEL[c.partnerType ?? "influencer"]}
                         </span>
+                        {c.isPartnerCompany ? (
+                          <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">
+                            Partner company
+                          </span>
+                        ) : null}
                         <span
                           className={`rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-wide ${
                             c.status === "active" ? "bg-emerald-100 text-emerald-900" : c.status === "paused" ? "bg-amber-100 text-amber-900" : "bg-rose-100 text-rose-900"
