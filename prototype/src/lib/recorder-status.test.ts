@@ -59,4 +59,36 @@ describe("recorder status", () => {
   it("recorder switched off says so", () => {
     expect(buildRecorderStatus({ ...base, mode: "livekit", directory: null, forecast: soon }).health).toBe("off");
   });
+
+  it("a scheduler that is alive but repeatedly failing to create servers is critical, even while capacity still covers demand", () => {
+    const failure = "no region would take the server (eu-central: HTTP 400: You've reached a limit for the number of active services on your account.";
+    const beats = {
+      primary: {
+        at: now.toISOString(), role: "primary" as const, holder: "fleet-scheduler", acting: true,
+        servers: 2, needSoon: 5, actions: 2, failed: 2, timetable: "", paused: false, notes: [],
+        recent: [
+          { at: new Date(now.getTime() - 6 * 60_000).toISOString(), text: `FAILED to create g6-dedicated-4: ${failure}` },
+          { at: new Date(now.getTime() - 5 * 60_000).toISOString(), text: `FAILED to create g6-dedicated-4: ${failure}` },
+        ],
+      },
+      standby: null,
+    };
+    const s = buildRecorderStatus({ ...base, directory: dir(30, 5, 1), forecast: { ...soon, liveNow: 1 }, beats });
+    expect(s.health).toBe("critical");
+    expect(s.warnings.join(" ")).toMatch(/keep failing to start.*active services/);
+  });
+
+  it("a single create-failure is not an outage yet, so it is not flagged", () => {
+    const beats = {
+      primary: {
+        at: now.toISOString(), role: "primary" as const, holder: "fleet-scheduler", acting: true,
+        servers: 1, needSoon: 1, actions: 1, failed: 1, timetable: "", paused: false, notes: [],
+        recent: [{ at: now.toISOString(), text: "FAILED to create g6-dedicated-4: a one-off blip" }],
+      },
+      standby: null,
+    };
+    const s = buildRecorderStatus({ ...base, directory: dir(30), forecast: soon, beats });
+    expect(s.health).toBe("ok");
+    expect(s.warnings).toEqual([]);
+  });
 });
