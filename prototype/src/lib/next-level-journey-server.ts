@@ -199,6 +199,7 @@ async function closedBatchPredicate(
       year,
       level: targetLevel,
       sessionSlot: student.sessionSlot ?? "morning",
+      branch: student.branch?.name ?? null,
     });
   };
 }

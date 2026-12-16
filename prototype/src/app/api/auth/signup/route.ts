@@ -332,6 +332,7 @@ export async function POST(request: NextRequest) {
           year: normalizedBatchYear,
           level: normalizedLevel,
           sessionSlot: normalizedSessionSlot,
+          branch: branchRow?.name ?? null,
         })
       ) {
         return NextResponse.json(

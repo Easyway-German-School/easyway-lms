@@ -316,6 +316,7 @@ export default function SignUpFormClient({ pageTitle, initialBranchName, initial
       year: batchYear,
       level,
       sessionSlot: capacitySessionSlot,
+      branch: selectedBranch?.name ?? null,
     });
   const signupBatchOption = selectedBatchIsFull
     ? batchOptions
@@ -327,6 +328,7 @@ export default function SignUpFormClient({ pageTitle, initialBranchName, initial
               year: option.year,
               level,
               sessionSlot,
+              branch: selectedBranch?.name ?? null,
             }),
         ) ?? null
     : batchOptions[requestedBatchIndex] ?? null;

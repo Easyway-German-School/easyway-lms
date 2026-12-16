@@ -12,6 +12,22 @@ type Props = {
   compact?: boolean;
 };
 
+type BranchOption = { id: string; name: string };
+
+/** branch:null (explicit "All branches") vs branch:undefined (legacy, unset) need distinct keys — see signup-availability.ts. */
+const slotKey = (slot: ClosedSignupSlot) =>
+  `${slot.batch}|${slot.year}|${slot.level}|${slot.sessionSlot}|${
+    slot.branch === undefined ? "\u0000unset" : slot.branch === null ? "\u0000all" : slot.branch
+  }`;
+
+const ALL_BRANCHES = "\u0000all";
+
+function branchLabel(slot: ClosedSignupSlot): string {
+  if (slot.branch === null) return "All branches";
+  if (slot.branch === undefined) return "No branch picked";
+  return slot.branch;
+}
+
 async function fetchClosedSlots(): Promise<ClosedSignupSlot[]> {
   const response = await fetch("/api/admin/settings/signup-availability", { cache: "no-store" });
   const data = await response.json().catch(() => null);
@@ -21,6 +37,16 @@ async function fetchClosedSlots(): Promise<ClosedSignupSlot[]> {
   const slots = (data as { closedSlots?: unknown } | null)?.closedSlots;
   if (!Array.isArray(slots)) throw new Error("The signup availability response was invalid.");
   return parseClosedSignupSlots(slots);
+}
+
+async function fetchBranches(): Promise<BranchOption[]> {
+  const response = await fetch("/api/branches", { cache: "no-store" });
+  const data = await response.json().catch(() => null);
+  const branches = (data as { branches?: unknown } | null)?.branches;
+  if (!Array.isArray(branches)) return [];
+  return branches
+    .filter((branch): branch is BranchOption => Boolean(branch) && typeof branch === "object" && typeof (branch as BranchOption).name === "string")
+    .map((branch) => ({ id: branch.id, name: branch.name }));
 }
 
 function errorMessage(error: unknown): string {
@@ -34,11 +60,24 @@ export default function SignupCapacityControl({ compact = false }: Props) {
   );
   const [level, setLevel] = useState("A1");
   const [sessionSlot, setSessionSlot] = useState<(typeof TIME_SLOTS)[number]>("morning");
+  const [branches, setBranches] = useState<BranchOption[]>([]);
+  const [branchChoice, setBranchChoice] = useState<string>(ALL_BRANCHES);
   const [closedSlots, setClosedSlots] = useState<ClosedSignupSlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [assigning, setAssigning] = useState<Record<string, string>>({});
   const selectedBatch = batches.find((option) => `${option.value}|${option.year}` === batchKey) ?? batches[0];
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchBranches().then((list) => {
+      if (!cancelled) setBranches(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -105,10 +144,14 @@ export default function SignupCapacityControl({ compact = false }: Props) {
     [],
   );
 
-  const slotKey = (slot: ClosedSignupSlot) =>
-    `${slot.batch}|${slot.year}|${slot.level}|${slot.sessionSlot}`;
   const selection: ClosedSignupSlot | null = selectedBatch
-    ? { batch: selectedBatch.value, year: selectedBatch.year, level, sessionSlot }
+    ? {
+        batch: selectedBatch.value,
+        year: selectedBatch.year,
+        level,
+        sessionSlot,
+        branch: branchChoice === ALL_BRANCHES ? null : branchChoice,
+      }
     : null;
   const selectionKey = selection ? slotKey(selection) : "";
   const selectionIsClosed = closedSlots.some((slot) => slotKey(slot) === selectionKey);
@@ -119,7 +162,8 @@ export default function SignupCapacityControl({ compact = false }: Props) {
         <div>
           <h2 className="text-lg font-bold text-[var(--foreground)]">Signup slot capacity</h2>
           <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">
-            Close only the selected batch, year, level, and session to new group signups. Existing learners are not changed.
+            Close only the selected branch, batch, year, level, and session to new group signups. Existing learners are not changed.
+            Pick &quot;All branches&quot; only when the whole school should stop taking that slot.
           </p>
         </div>
         <button
@@ -135,7 +179,20 @@ export default function SignupCapacityControl({ compact = false }: Props) {
         </button>
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <label className="text-sm font-medium text-[var(--foreground)]">
+          Branch
+          <select
+            value={branchChoice}
+            onChange={(event) => setBranchChoice(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2"
+          >
+            <option value={ALL_BRANCHES}>All branches</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.name}>{branch.name}</option>
+            ))}
+          </select>
+        </label>
         <label className="text-sm font-medium text-[var(--foreground)]">
           Batch
           <select
@@ -176,7 +233,9 @@ export default function SignupCapacityControl({ compact = false }: Props) {
               void updateClosedSlots(
                 [...closedSlots, selection],
                 selectionKey,
-                `Mark ${selection.batch} ${selection.year} ${selection.level} ${selection.sessionSlot} full for new group signups? Existing students will not be affected.`,
+                `Mark ${selection.batch} ${selection.year} ${selection.level} ${selection.sessionSlot} full for ${
+                  selection.branch ? `the ${selection.branch} branch` : "ALL branches"
+                }, for new group signups? Existing students will not be affected.`,
               );
             }}
             disabled={loading || !selection || selectionIsClosed || busyKey !== null}
@@ -201,25 +260,63 @@ export default function SignupCapacityControl({ compact = false }: Props) {
           <ul className="mt-2 divide-y divide-[var(--border)]">
             {closedSlots.map((slot) => {
               const key = slotKey(slot);
+              const unscoped = slot.branch === undefined;
+              const assignValue = assigning[key] ?? "";
               return (
                 <li key={key} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
                   <span className="font-medium text-[var(--foreground)]">
-                    {slot.batch} {slot.year} · {slot.level} · {slotLabel(slot.sessionSlot)}
+                    {slot.batch} {slot.year} · {slot.level} · {slotLabel(slot.sessionSlot)} ·{" "}
+                    <span className={unscoped ? "font-bold text-amber-700" : "text-[var(--muted)]"}>
+                      {branchLabel(slot)}
+                    </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void updateClosedSlots(
-                        closedSlots.filter((item) => slotKey(item) !== key),
-                        key,
-                        `Reopen ${slot.batch} ${slot.year} ${slot.level} ${slot.sessionSlot} for new signups?`,
-                      )
-                    }
-                    disabled={busyKey !== null}
-                    className="rounded-lg border border-[var(--border)] px-3 py-1.5 font-semibold text-[var(--foreground)] disabled:opacity-50"
-                  >
-                    {busyKey === key ? "Saving..." : "Reopen"}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {unscoped && (
+                      <>
+                        <select
+                          value={assignValue}
+                          onChange={(event) => setAssigning((current) => ({ ...current, [key]: event.target.value }))}
+                          className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-xs"
+                        >
+                          <option value="">Pick a branch…</option>
+                          <option value={ALL_BRANCHES}>All branches (keep as is)</option>
+                          {branches.map((branch) => (
+                            <option key={branch.id} value={branch.name}>{branch.name}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!assignValue) return;
+                            const branch = assignValue === ALL_BRANCHES ? null : assignValue;
+                            void updateClosedSlots(
+                              closedSlots.map((item) => (slotKey(item) === key ? { ...item, branch } : item)),
+                              key,
+                              `Scope this closure to ${branch ?? "ALL branches"}? It was closing every branch until now.`,
+                            );
+                          }}
+                          disabled={busyKey !== null || !assignValue}
+                          className="rounded-lg border border-amber-600 px-3 py-1.5 font-semibold text-amber-700 disabled:opacity-50"
+                        >
+                          {busyKey === key ? "Saving..." : "Assign"}
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void updateClosedSlots(
+                          closedSlots.filter((item) => slotKey(item) !== key),
+                          key,
+                          `Reopen ${slot.batch} ${slot.year} ${slot.level} ${slot.sessionSlot} (${branchLabel(slot)}) for new signups?`,
+                        )
+                      }
+                      disabled={busyKey !== null}
+                      className="rounded-lg border border-[var(--border)] px-3 py-1.5 font-semibold text-[var(--foreground)] disabled:opacity-50"
+                    >
+                      {busyKey === key ? "Saving..." : "Reopen"}
+                    </button>
+                  </div>
                 </li>
               );
             })}
