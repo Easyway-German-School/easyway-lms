@@ -925,9 +925,15 @@ export default function StudentDossierPage() {
         const { from, to, level } = json.pathwayReprice;
         setEditNotice(`${level} tuition re-priced: ₦${Number(from).toLocaleString("en-NG")} → ₦${Number(to).toLocaleString("en-NG")}.`);
       } else if (json?.pathwayReprice?.reason === "already_paid") {
+        const { level, to } = json.pathwayReprice;
         setEditNotice(
-          "Pathway changed, but this level already has a payment allocated against it at the old price — the tuition charge was left as-is for the office to reconcile by hand.",
+          "Pathway changed, but this level already has a payment allocated against it at the old price — the tuition charge was left as-is. Opened the fix-charge panel below with the new pathway's price filled in; check it and save to correct it.",
         );
+        // Pre-filled, not auto-applied: a reprice after a payment is already in
+        // is a real financial decision (credit? refund the difference?) that
+        // belongs to the office, not something to silently rewrite.
+        setFixForm({ level, amount: String(Math.round(to)), reason: `Pathway switched to ${editForm.pathway || "a new pathway"}; price was left stuck at the old one` });
+        setFixOpen(true);
       }
       setEditOpen(false);
       void load(false);
