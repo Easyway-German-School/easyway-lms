@@ -10,10 +10,11 @@ import {
   ASSIGNMENT_SKILL_MAX,
   assignmentTotal,
   EXAM_FIELDS,
-  EXAM_SKILL_MAX,
+  EXAM_SKILL_MAX_V1,
+  EXAM_SKILL_MAX_V2,
   examTotal,
+  markFieldsFor,
   maxFor,
-  MARK_FIELDS,
   missingCount,
   MOCK_TEST_MAX,
   parseMark,
@@ -21,7 +22,11 @@ import {
   SHEET_SKILLS,
   sheetStatus,
   SKILL_LABELS,
+  TEST_FIELDS,
+  TEST_SKILL_MAX,
+  testTotal,
   type MarkField,
+  type ScoringVersion,
   type SheetRow,
   type SheetSkill,
   type SheetStatus,
@@ -30,7 +35,12 @@ import {
 /**
  * The gradebook, for tutors and for the office.
  *
- * It is the school's paper sheet: Assignment /30, Mock test /10, Mock exam /60.
+ * It is the school's paper sheet. Since 2026-12-16 a fresh sheet is Test /40 +
+ * Exam /60 per skill (/400 grand total, "v2"); a sheet already in progress
+ * before that date keeps its old shape — Assignment /30 + shared Mock test
+ * /10 + Mock exam /60 ("v1") — until it is finished. `row.scoringVersion` says
+ * which, and the two never mix on one row.
+ *
  * Type a mark, it saves. When a row is full, Export shows the result report;
  * Send puts it in the student's hand. Tick several rows (or use "Send all
  * ready") to do the same for many at once.
@@ -50,13 +60,13 @@ type StatusFilter = "all" | "ready" | "missing" | "sent";
 
 type SendSummary = { sent: number; incomplete: string[]; unchanged: number; failed: string[] };
 
-const statusOf = (row: SheetRow): SheetStatus => sheetStatus(row.marks, row.sent);
+const statusOf = (row: SheetRow): SheetStatus => sheetStatus(row.marks, row.scoringVersion, row.sent);
 const canSend = (status: SheetStatus) => status === "ready" || status === "changed";
 
 function StatusChip({ row }: { row: SheetRow }) {
   const status = statusOf(row);
-  const missing = missingCount(row.marks);
-  const total = MARK_FIELDS.length;
+  const missing = missingCount(row.marks, row.scoringVersion);
+  const total = markFieldsFor(row.scoringVersion).length;
   const [label, tone] = {
     empty: ["No marks typed yet", "text-[var(--muted)]"],
     incomplete: [`${missing} of ${total} marks still empty`, "text-amber-800"],
@@ -73,14 +83,15 @@ function StatusChip({ row }: { row: SheetRow }) {
 }
 
 function Total({ row }: { row: SheetRow }) {
-  const scores = reportScores(row.marks);
+  const scores = reportScores(row.marks, row.scoringVersion);
   if (!scores) return <span className="text-sm text-[var(--muted)]">—</span>;
+  const printed = scores.raw ? `${scores.raw.total}/${scores.raw.maxTotal}` : String(scores.total);
   return (
     <span
       className={`text-base font-black tabular-nums ${scores.passed ? "text-emerald-600" : "text-rose-600"}`}
       title={scores.passed ? "Bestanden" : "Nicht bestanden"}
     >
-      {scores.total}
+      {printed}
     </span>
   );
 }
@@ -119,7 +130,7 @@ function MarkCell({
       return;
     }
     if (draft.trim() === text) return setBad(false);
-    const parsed = parseMark(draft, field);
+    const parsed = parseMark(draft, field, row.scoringVersion);
     if (!parsed.ok) {
       setBad(true);
       onProblem(`${row.name}, ${label}: ${parsed.error}`);
@@ -138,7 +149,7 @@ function MarkCell({
       type="text"
       inputMode="decimal"
       autoComplete="off"
-      aria-label={`${row.name}, ${label}, out of ${maxFor(field)}`}
+      aria-label={`${row.name}, ${label}, out of ${maxFor(field, row.scoringVersion)}`}
       value={draft}
       placeholder="–"
       onChange={(event) => setDraft(event.target.value)}
@@ -284,6 +295,8 @@ export default function ScoreGradebook({ api, canEdit }: { api: string; canEdit:
     });
   }, [rows, query, level, batch, branch, status]);
 
+  const v2Visible = visible.filter((row) => row.scoringVersion === 2);
+  const v1Visible = visible.filter((row) => row.scoringVersion !== 2);
   const readyVisible = visible.filter((row) => canSend(statusOf(row)));
   // A tick only counts while its row is on screen, so nobody is sent to by a filter they forgot.
   const chosen = visible.filter((row) => selected.has(row.studentId));
@@ -363,12 +376,12 @@ export default function ScoreGradebook({ api, canEdit }: { api: string; canEdit:
   };
 
   const preview = rows.find((row) => row.studentId === previewId) ?? null;
-  const previewScores = preview ? reportScores(preview.marks) : null;
+  const previewScores = preview ? reportScores(preview.marks, preview.scoringVersion) : null;
 
   const sendRows = sending ? rows.filter((row) => sending.includes(row.studentId)) : [];
   const sendReady = sendRows.filter((row) => canSend(statusOf(row)));
   const sendDone = sendRows.filter((row) => statusOf(row) === "sent");
-  const sendMissing = sendRows.filter((row) => !reportScores(row.marks));
+  const sendMissing = sendRows.filter((row) => !reportScores(row.marks, row.scoringVersion));
   const sendCount = sendReady.length + (resend ? sendDone.length : 0);
 
   const closePreview = useCallback(() => {
@@ -398,7 +411,7 @@ export default function ScoreGradebook({ api, canEdit }: { api: string; canEdit:
     <button
       type="button"
       onClick={() => openPreview(row.studentId)}
-      disabled={!reportScores(row.marks)}
+      disabled={!reportScores(row.marks, row.scoringVersion)}
       className="whitespace-nowrap rounded-full border border-[var(--accent)] px-3 py-1.5 text-xs font-bold text-[var(--accent)] transition hover:bg-[var(--accent)] hover:text-white disabled:border-[var(--border)] disabled:text-[var(--muted)] disabled:opacity-50 disabled:hover:bg-transparent"
     >
       Export
@@ -481,121 +494,238 @@ export default function ScoreGradebook({ api, canEdit }: { api: string; canEdit:
             Select all {visible.length}
           </label>
 
-          {/* The paper sheet, on a screen wide enough to hold it. */}
-          <div className="hidden overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] xl:block">
-            <table className="w-full min-w-[920px] table-fixed border-collapse text-sm text-[var(--foreground)]">
-              <colgroup>
-                <col className="w-[22%]" />
-                {SHEET_SKILLS.map((s) => <col key={`a-${s}`} />)}
-                <col className="w-[7%]" />
-                {SHEET_SKILLS.map((s) => <col key={`e-${s}`} />)}
-                <col className="w-[7%]" />
-                <col className="w-[9%]" />
-              </colgroup>
-              <thead className="bg-[var(--surface-alt)] text-xs text-[var(--muted)]">
-                <tr>
-                  <th rowSpan={2} className="px-3 py-2 text-left font-bold">Student</th>
-                  <th colSpan={4} className="border-l border-[var(--border)] px-2 py-2 font-bold text-[var(--foreground)]">Assignment /30</th>
-                  <th rowSpan={2} className="border-l border-[var(--border)] px-1 py-2 font-bold text-[var(--foreground)]">Mock test /{MOCK_TEST_MAX}</th>
-                  <th colSpan={4} className="border-l border-[var(--border)] px-2 py-2 font-bold text-[var(--foreground)]">Mock exam /60</th>
-                  <th rowSpan={2} className="border-l border-[var(--border)] px-1 py-2 font-bold text-[var(--foreground)]">Total /100</th>
-                  <th rowSpan={2} className="px-1 py-2 font-bold">Report</th>
-                </tr>
-                <tr>
-                  {SHEET_SKILLS.map((skill, i) => (
-                    <th key={`a-${skill}`} className={`px-1 pb-2 font-semibold ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
-                      {SHORT[skill]}
-                      <span className="block text-[10px] font-normal">/{ASSIGNMENT_SKILL_MAX}</span>
-                    </th>
-                  ))}
-                  {SHEET_SKILLS.map((skill, i) => (
-                    <th key={`e-${skill}`} className={`px-1 pb-2 font-semibold ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
-                      {SHORT[skill]}
-                      <span className="block text-[10px] font-normal">/{EXAM_SKILL_MAX}</span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((row) => (
-                  <tr key={row.studentId} className="border-t border-[var(--border)]">
-                    <td className="px-3 py-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {tick(row)}
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold" title={row.name}>{row.name}</p>
-                          <p className="truncate text-xs text-[var(--muted)]">{[row.level, row.batch].filter(Boolean).join(" · ")}</p>
-                          <StatusChip row={row} />
-                        </div>
-                      </div>
-                    </td>
-                    {SHEET_SKILLS.map((skill, i) => (
-                      <td key={`a-${skill}`} className={`px-1 py-2 ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
-                        {cell(row, ASSIGNMENT_FIELDS[skill], `assignment ${SKILL_LABELS[skill]}`)}
-                      </td>
-                    ))}
-                    <td className="border-l border-[var(--border)] px-1 py-2">{cell(row, "mockTest", "mock test")}</td>
-                    {SHEET_SKILLS.map((skill, i) => (
-                      <td key={`e-${skill}`} className={`px-1 py-2 ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
-                        {cell(row, EXAM_FIELDS[skill], `mock exam ${SKILL_LABELS[skill]}`)}
-                      </td>
-                    ))}
-                    <td className="border-l border-[var(--border)] px-1 py-2 text-center"><Total row={row} /></td>
-                    <td className="px-1 py-2 text-center">{exportButton(row)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* The same sheet as one card per student, so nothing is off the side of a phone. */}
-          <div className="space-y-2.5 xl:hidden">
-            {visible.map((row) => (
-              <details key={row.studentId} className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-                <summary className="flex cursor-pointer list-none items-center gap-3 p-3.5">
-                  <span onClick={(event) => event.stopPropagation()}>{tick(row)}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-[var(--foreground)]">{row.name}</span>
-                    <span className="block truncate text-xs text-[var(--muted)]">{[row.level, row.batch].filter(Boolean).join(" · ")}</span>
-                    <StatusChip row={row} />
-                  </span>
-                  <Total row={row} />
-                </summary>
-                <div className="space-y-3.5 border-t border-[var(--border)] bg-[var(--surface-alt)] p-3.5 text-[var(--foreground)]">
-                  {(
-                    [
-                      ["Assignment", assignmentTotal(row.marks), 30, ASSIGNMENT_FIELDS, ASSIGNMENT_SKILL_MAX],
-                      ["Mock exam", examTotal(row.marks), 60, EXAM_FIELDS, EXAM_SKILL_MAX],
-                    ] as const
-                  ).map(([title, subtotal, outOf, fields, each]) => (
-                    <div key={title}>
-                      <p className="mb-1.5 flex justify-between text-xs font-bold">
-                        <span>{title} /{outOf}</span>
-                        <span className="tabular-nums text-[var(--muted)]">{subtotal ?? "—"}</span>
-                      </p>
-                      <div className="grid grid-cols-4 gap-2">
-                        {SHEET_SKILLS.map((skill) => (
-                          <div key={skill} className="min-w-0">
-                            <span className="mb-1 block text-center text-[10px] font-bold uppercase text-[var(--muted)]">
-                              {SHORT[skill]} /{each}
-                            </span>
-                            {cell(row, fields[skill], `${title.toLowerCase()} ${SKILL_LABELS[skill]}`)}
+          {v2Visible.length > 0 && (
+            <>
+              {/* The current sheet: Test /40 + Exam /60 per skill, /400 grand total. */}
+              <div className="hidden overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] xl:block">
+                <table className="w-full min-w-[920px] table-fixed border-collapse text-sm text-[var(--foreground)]">
+                  <colgroup>
+                    <col className="w-[22%]" />
+                    {SHEET_SKILLS.map((s) => <col key={`t-${s}`} />)}
+                    {SHEET_SKILLS.map((s) => <col key={`e-${s}`} />)}
+                    <col className="w-[9%]" />
+                    <col className="w-[9%]" />
+                  </colgroup>
+                  <thead className="bg-[var(--surface-alt)] text-xs text-[var(--muted)]">
+                    <tr>
+                      <th rowSpan={2} className="px-3 py-2 text-left font-bold">Student</th>
+                      <th colSpan={4} className="border-l border-[var(--border)] px-2 py-2 font-bold text-[var(--foreground)]">Test /{TEST_SKILL_MAX}</th>
+                      <th colSpan={4} className="border-l border-[var(--border)] px-2 py-2 font-bold text-[var(--foreground)]">Exam /{EXAM_SKILL_MAX_V2}</th>
+                      <th rowSpan={2} className="border-l border-[var(--border)] px-1 py-2 font-bold text-[var(--foreground)]">Total /400</th>
+                      <th rowSpan={2} className="px-1 py-2 font-bold">Report</th>
+                    </tr>
+                    <tr>
+                      {SHEET_SKILLS.map((skill, i) => (
+                        <th key={`t-${skill}`} className={`px-1 pb-2 font-semibold ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
+                          {SHORT[skill]}
+                          <span className="block text-[10px] font-normal">/{TEST_SKILL_MAX}</span>
+                        </th>
+                      ))}
+                      {SHEET_SKILLS.map((skill, i) => (
+                        <th key={`e-${skill}`} className={`px-1 pb-2 font-semibold ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
+                          {SHORT[skill]}
+                          <span className="block text-[10px] font-normal">/{EXAM_SKILL_MAX_V2}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {v2Visible.map((row) => (
+                      <tr key={row.studentId} className="border-t border-[var(--border)]">
+                        <td className="px-3 py-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {tick(row)}
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold" title={row.name}>{row.name}</p>
+                              <p className="truncate text-xs text-[var(--muted)]">{[row.level, row.batch].filter(Boolean).join(" · ")}</p>
+                              <StatusChip row={row} />
+                            </div>
                           </div>
+                        </td>
+                        {SHEET_SKILLS.map((skill, i) => (
+                          <td key={`t-${skill}`} className={`px-1 py-2 ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
+                            {cell(row, TEST_FIELDS[skill], `test ${SKILL_LABELS[skill]}`)}
+                          </td>
                         ))}
+                        {SHEET_SKILLS.map((skill, i) => (
+                          <td key={`e-${skill}`} className={`px-1 py-2 ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
+                            {cell(row, EXAM_FIELDS[skill], `exam ${SKILL_LABELS[skill]}`)}
+                          </td>
+                        ))}
+                        <td className="border-l border-[var(--border)] px-1 py-2 text-center"><Total row={row} /></td>
+                        <td className="px-1 py-2 text-center">{exportButton(row)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="space-y-2.5 xl:hidden">
+                {v2Visible.map((row) => (
+                  <details key={row.studentId} className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                    <summary className="flex cursor-pointer list-none items-center gap-3 p-3.5">
+                      <span onClick={(event) => event.stopPropagation()}>{tick(row)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-[var(--foreground)]">{row.name}</span>
+                        <span className="block truncate text-xs text-[var(--muted)]">{[row.level, row.batch].filter(Boolean).join(" · ")}</span>
+                        <StatusChip row={row} />
+                      </span>
+                      <Total row={row} />
+                    </summary>
+                    <div className="space-y-3.5 border-t border-[var(--border)] bg-[var(--surface-alt)] p-3.5 text-[var(--foreground)]">
+                      {(
+                        [
+                          ["Test", testTotal(row.marks), SHEET_SKILLS.length * TEST_SKILL_MAX, TEST_FIELDS, TEST_SKILL_MAX],
+                          ["Exam", examTotal(row.marks), SHEET_SKILLS.length * EXAM_SKILL_MAX_V2, EXAM_FIELDS, EXAM_SKILL_MAX_V2],
+                        ] as const
+                      ).map(([title, subtotal, outOf, fields, each]) => (
+                        <div key={title}>
+                          <p className="mb-1.5 flex justify-between text-xs font-bold">
+                            <span>{title} /{outOf}</span>
+                            <span className="tabular-nums text-[var(--muted)]">{subtotal ?? "—"}</span>
+                          </p>
+                          <div className="grid grid-cols-4 gap-2">
+                            {SHEET_SKILLS.map((skill) => (
+                              <div key={skill} className="min-w-0">
+                                <span className="mb-1 block text-center text-[10px] font-bold uppercase text-[var(--muted)]">
+                                  {SHORT[skill]} /{each}
+                                </span>
+                                {cell(row, fields[skill], `${title.toLowerCase()} ${SKILL_LABELS[skill]}`)}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      <div className="flex justify-end">{exportButton(row)}</div>
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </>
+          )}
+
+          {v1Visible.length > 0 && (
+            <>
+              <p className="pt-2 text-xs font-bold uppercase tracking-wide text-[var(--muted)]">
+                Started before the new scheme — finishing under the old marking
+              </p>
+              {/* The old paper sheet, on a screen wide enough to hold it. */}
+              <div className="hidden overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] xl:block">
+                <table className="w-full min-w-[920px] table-fixed border-collapse text-sm text-[var(--foreground)]">
+                  <colgroup>
+                    <col className="w-[22%]" />
+                    {SHEET_SKILLS.map((s) => <col key={`a-${s}`} />)}
+                    <col className="w-[7%]" />
+                    {SHEET_SKILLS.map((s) => <col key={`e-${s}`} />)}
+                    <col className="w-[7%]" />
+                    <col className="w-[9%]" />
+                  </colgroup>
+                  <thead className="bg-[var(--surface-alt)] text-xs text-[var(--muted)]">
+                    <tr>
+                      <th rowSpan={2} className="px-3 py-2 text-left font-bold">Student</th>
+                      <th colSpan={4} className="border-l border-[var(--border)] px-2 py-2 font-bold text-[var(--foreground)]">Assignment /30</th>
+                      <th rowSpan={2} className="border-l border-[var(--border)] px-1 py-2 font-bold text-[var(--foreground)]">Mock test /{MOCK_TEST_MAX}</th>
+                      <th colSpan={4} className="border-l border-[var(--border)] px-2 py-2 font-bold text-[var(--foreground)]">Mock exam /60</th>
+                      <th rowSpan={2} className="border-l border-[var(--border)] px-1 py-2 font-bold text-[var(--foreground)]">Total /100</th>
+                      <th rowSpan={2} className="px-1 py-2 font-bold">Report</th>
+                    </tr>
+                    <tr>
+                      {SHEET_SKILLS.map((skill, i) => (
+                        <th key={`a-${skill}`} className={`px-1 pb-2 font-semibold ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
+                          {SHORT[skill]}
+                          <span className="block text-[10px] font-normal">/{ASSIGNMENT_SKILL_MAX}</span>
+                        </th>
+                      ))}
+                      {SHEET_SKILLS.map((skill, i) => (
+                        <th key={`e-${skill}`} className={`px-1 pb-2 font-semibold ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
+                          {SHORT[skill]}
+                          <span className="block text-[10px] font-normal">/{EXAM_SKILL_MAX_V1}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {v1Visible.map((row) => (
+                      <tr key={row.studentId} className="border-t border-[var(--border)]">
+                        <td className="px-3 py-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {tick(row)}
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold" title={row.name}>{row.name}</p>
+                              <p className="truncate text-xs text-[var(--muted)]">{[row.level, row.batch].filter(Boolean).join(" · ")}</p>
+                              <StatusChip row={row} />
+                            </div>
+                          </div>
+                        </td>
+                        {SHEET_SKILLS.map((skill, i) => (
+                          <td key={`a-${skill}`} className={`px-1 py-2 ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
+                            {cell(row, ASSIGNMENT_FIELDS[skill], `assignment ${SKILL_LABELS[skill]}`)}
+                          </td>
+                        ))}
+                        <td className="border-l border-[var(--border)] px-1 py-2">{cell(row, "mockTest", "mock test")}</td>
+                        {SHEET_SKILLS.map((skill, i) => (
+                          <td key={`e-${skill}`} className={`px-1 py-2 ${i === 0 ? "border-l border-[var(--border)]" : ""}`}>
+                            {cell(row, EXAM_FIELDS[skill], `mock exam ${SKILL_LABELS[skill]}`)}
+                          </td>
+                        ))}
+                        <td className="border-l border-[var(--border)] px-1 py-2 text-center"><Total row={row} /></td>
+                        <td className="px-1 py-2 text-center">{exportButton(row)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* The same sheet as one card per student, so nothing is off the side of a phone. */}
+              <div className="space-y-2.5 xl:hidden">
+                {v1Visible.map((row) => (
+                  <details key={row.studentId} className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                    <summary className="flex cursor-pointer list-none items-center gap-3 p-3.5">
+                      <span onClick={(event) => event.stopPropagation()}>{tick(row)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-[var(--foreground)]">{row.name}</span>
+                        <span className="block truncate text-xs text-[var(--muted)]">{[row.level, row.batch].filter(Boolean).join(" · ")}</span>
+                        <StatusChip row={row} />
+                      </span>
+                      <Total row={row} />
+                    </summary>
+                    <div className="space-y-3.5 border-t border-[var(--border)] bg-[var(--surface-alt)] p-3.5 text-[var(--foreground)]">
+                      {(
+                        [
+                          ["Assignment", assignmentTotal(row.marks), 30, ASSIGNMENT_FIELDS, ASSIGNMENT_SKILL_MAX],
+                          ["Mock exam", examTotal(row.marks), 60, EXAM_FIELDS, EXAM_SKILL_MAX_V1],
+                        ] as const
+                      ).map(([title, subtotal, outOf, fields, each]) => (
+                        <div key={title}>
+                          <p className="mb-1.5 flex justify-between text-xs font-bold">
+                            <span>{title} /{outOf}</span>
+                            <span className="tabular-nums text-[var(--muted)]">{subtotal ?? "—"}</span>
+                          </p>
+                          <div className="grid grid-cols-4 gap-2">
+                            {SHEET_SKILLS.map((skill) => (
+                              <div key={skill} className="min-w-0">
+                                <span className="mb-1 block text-center text-[10px] font-bold uppercase text-[var(--muted)]">
+                                  {SHORT[skill]} /{each}
+                                </span>
+                                {cell(row, fields[skill], `${title.toLowerCase()} ${SKILL_LABELS[skill]}`)}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                      <div className="flex items-end justify-between gap-3">
+                        <div className="w-24">
+                          <span className="mb-1 block text-xs font-bold">Mock test /{MOCK_TEST_MAX}</span>
+                          {cell(row, "mockTest", "mock test")}
+                        </div>
+                        {exportButton(row)}
                       </div>
                     </div>
-                  ))}
-                  <div className="flex items-end justify-between gap-3">
-                    <div className="w-24">
-                      <span className="mb-1 block text-xs font-bold">Mock test /{MOCK_TEST_MAX}</span>
-                      {cell(row, "mockTest", "mock test")}
-                    </div>
-                    {exportButton(row)}
-                  </div>
-                </div>
-              </details>
-            ))}
-          </div>
+                  </details>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
 

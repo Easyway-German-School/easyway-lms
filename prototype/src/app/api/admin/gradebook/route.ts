@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireCapability } from "@/lib/admin-roles";
 import { letterFor, hasPassed, PASS_MARK } from "@/lib/grading";
-import { emptyMarks, missingCount, reportScores } from "@/lib/score-sheet";
+import { CURRENT_SCORING_VERSION, emptyMarks, missingCount, reportScores } from "@/lib/score-sheet";
 import { listSheetRows } from "@/lib/score-sheet-server";
 import { resolveRoster } from "@/lib/lecturer-roster";
 
@@ -59,8 +59,10 @@ export async function GET() {
       if (!roster.ok) return [];
 
       const students = roster.students.map((student) => {
-        const marks = rows.get(student.id)?.marks ?? emptyMarks();
-        const average = reportScores(marks)?.total ?? null;
+        const row = rows.get(student.id);
+        const marks = row?.marks ?? emptyMarks();
+        const scoringVersion = row?.scoringVersion ?? CURRENT_SCORING_VERSION;
+        const average = reportScores(marks, scoringVersion)?.total ?? null;
         return {
           id: student.id,
           name: student.name,
@@ -70,7 +72,7 @@ export async function GET() {
           average,
           letter: average === null ? null : letterFor(average),
           passing: average === null ? null : average >= PASS_MARK,
-          owed: missingCount(marks),
+          owed: missingCount(marks, scoringVersion),
           lastEntryAt: lastEntryByStudent.get(student.id) ?? null,
         };
       });

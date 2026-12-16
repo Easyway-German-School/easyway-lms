@@ -22,8 +22,8 @@ export default function MyResultReports({ className = "" }: { className?: string
           <div key={id} className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
             <p className="text-sm font-bold text-[var(--foreground)]">{report.level} result</p>
             <p className="mt-1 text-2xl font-black tabular-nums text-[var(--foreground)]">
-              {report.total}
-              <span className="text-sm font-semibold text-[var(--muted)]"> / 100</span>
+              {report.raw ? report.raw.total : report.total}
+              <span className="text-sm font-semibold text-[var(--muted)]"> / {report.raw ? report.raw.maxTotal : 100}</span>
             </p>
             <p className="text-xs text-[var(--muted)]">
               {verdictFor(report.passed)} · sent{" "}

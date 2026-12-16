@@ -176,16 +176,19 @@ function drawReport(
   page.drawLine({ start: { x: LEFT, y: y - 10 }, end: { x: LEFT + 46, y: y - 10 }, thickness: 2, color: accent });
   y -= 46;
 
-  // Table.
+  // Table. v2 reports print their own literal /100-per-skill, /400-grand-total
+  // figures; v1 (frozen, historical) prints the /25-per-skill, /100 it always has.
+  const skillMax = report.raw ? report.raw.maxTotal / REPORT_ROWS.length : REPORT_SKILL_MAX;
+  const grandMax = report.raw ? report.raw.maxTotal : REPORT_SKILL_MAX * REPORT_ROWS.length;
   const columns = [WIDTH * 0.38, WIDTH * 0.31, WIDTH * 0.31];
   const rowHeight = 25;
   const rows: Array<{ cells: [string, string, string]; strong?: boolean }> = [
     { cells: ["", template.scoreColumnLabel, template.maxColumnLabel] },
     ...REPORT_ROWS.map(({ skill, label }) => ({
-      cells: [label, String(report.skills[skill]), String(REPORT_SKILL_MAX)] as [string, string, string],
+      cells: [label, String(report.raw ? report.raw.skills[skill] : report.skills[skill]), String(skillMax)] as [string, string, string],
     })),
     {
-      cells: [template.totalRowLabel, String(report.total), String(REPORT_SKILL_MAX * REPORT_ROWS.length)],
+      cells: [template.totalRowLabel, String(report.raw ? report.raw.total : report.total), String(grandMax)],
       strong: true,
     },
   ];
