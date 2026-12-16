@@ -42,6 +42,7 @@ describe("names on the result PDF", () => {
         skills: { reading: 20, listening: 20, writing: 20, speaking: 20 },
         total: 80,
         passed: true,
+        scoringVersion: 1,
       },
     ]);
     expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");

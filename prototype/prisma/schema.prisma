@@ -5364,11 +5364,25 @@ model ScoreSheet {
   student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   level     String
 
+  /// 1 = Assignment/30 + Mock test/10 + Mock exam/60 (frozen, historical).
+  /// 2 = Test/40 + Exam/60 per skill, /100 each, /400 grand total — see
+  /// migration 20261216000000_score_sheet_v2_test_exam. New rows default to 2;
+  /// every row that existed before that migration stays at 1.
+  scoringVersion Int @default(2)
+
+  /// v1 only.
   assignmentWriting   Float?
   assignmentReading   Float?
   assignmentSpeaking  Float?
   assignmentListening Float?
+  /// v1 only.
   mockTest            Float?
+  /// v2 only, per skill, max 40.
+  testWriting         Float?
+  testReading         Float?
+  testSpeaking        Float?
+  testListening       Float?
+  /// Both versions: max 15 under v1, max 60 under v2 — see scoringVersion.
   examWriting         Float?
   examReading         Float?
   examSpeaking        Float?

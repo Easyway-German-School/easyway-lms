@@ -4,7 +4,9 @@ import { batchFromAdmission } from "@/lib/batch";
 import { courseWindow } from "@/lib/certificates";
 import { KIND, notify } from "@/lib/notify";
 import {
+  CURRENT_SCORING_VERSION,
   isMarkField,
+  markFieldsFor,
   parseMark,
   readMarks,
   reportScores,
@@ -13,6 +15,7 @@ import {
   REPORT_SKILL_MAX,
   type ReportScores,
   type ResultReportData,
+  type ScoringVersion,
   type SheetRow,
 } from "@/lib/score-sheet";
 
@@ -66,6 +69,9 @@ function toRow(student: StudentWithSheets): SheetRow {
   const batch = batchFromAdmission(student.admission);
   const window = courseWindow(batch, new Date(), student.createdAt, student.sessionSlot);
   const sent = sheet?.reportSentAt ? readReport(sheet.report) : null;
+  // A row not created yet is unambiguously new, so it is new-scheme. One
+  // already on the books keeps whatever it was created under.
+  const scoringVersion = (sheet?.scoringVersion as ScoringVersion | undefined) ?? CURRENT_SCORING_VERSION;
   return {
     studentId: student.id,
     name: student.user?.name || student.user?.email || "Unnamed student",
@@ -76,9 +82,12 @@ function toRow(student: StudentWithSheets): SheetRow {
     sessionSlot: student.sessionSlot,
     courseStart: sent?.courseStart ?? dayKey(window.start),
     courseEnd: sent?.courseEnd ?? dayKey(window.end),
+    scoringVersion,
     marks: readMarks(sheet),
     sentAt: sheet?.reportSentAt?.toISOString() ?? null,
-    sent: sent ? { skills: sent.skills, total: sent.total, passed: sent.passed } : null,
+    sent: sent
+      ? { skills: sent.skills, total: sent.total, passed: sent.passed, scoringVersion: sent.scoringVersion, raw: sent.raw }
+      : null,
   };
 }
 
@@ -98,8 +107,6 @@ export async function saveMark(input: {
   lecturerId: string;
 }): Promise<SaveResult> {
   if (!isMarkField(input.field)) return { ok: false, status: 400, error: "Unknown column." };
-  const parsed = parseMark(input.value, input.field);
-  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
 
   const student = await prisma.student.findUnique({
     where: { id: input.studentId },
@@ -108,12 +115,24 @@ export async function saveMark(input: {
   if (!student) return { ok: false, status: 404, error: "Student not found." };
 
   const level = student.level.toUpperCase();
+  const existing = await prisma.scoreSheet.findUnique({
+    where: { studentId_level: { studentId: student.id, level } },
+    select: { scoringVersion: true },
+  });
+  const scoringVersion = (existing?.scoringVersion as ScoringVersion | undefined) ?? CURRENT_SCORING_VERSION;
+  if (!markFieldsFor(scoringVersion).includes(input.field)) {
+    return { ok: false, status: 400, error: "That column does not belong to this sheet's scoring scheme." };
+  }
+
+  const parsed = parseMark(input.value, input.field, scoringVersion);
+  if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
+
   const data = { [input.field]: parsed.value, lecturerId: input.lecturerId };
   const write = () =>
     prisma.scoreSheet.upsert({
       where: { studentId_level: { studentId: student.id, level } },
       update: data,
-      create: { studentId: student.id, level, tenantId: student.tenantId, ...data },
+      create: { studentId: student.id, level, tenantId: student.tenantId, scoringVersion: CURRENT_SCORING_VERSION, ...data },
     });
 
   try {
@@ -168,7 +187,7 @@ export async function buildReports(
   const reports: ResultReportData[] = [];
   const skipped: string[] = [];
   for (const row of rows) {
-    const scores = reportScores(row.marks);
+    const scores = reportScores(row.marks, row.scoringVersion);
     if (scores) reports.push(reportFrom(row, scores, dates));
     else skipped.push(row.name);
   }
@@ -275,9 +294,9 @@ export async function sendReports(input: {
 
   const queue: Array<{ row: SheetRow; report: ResultReportData }> = [];
   for (const row of rows) {
-    const scores = reportScores(row.marks);
+    const scores = reportScores(row.marks, row.scoringVersion);
     if (!scores) summary.incomplete.push(row.name);
-    else if (!input.resend && sheetStatus(row.marks, row.sent) === "sent") summary.unchanged += 1;
+    else if (!input.resend && sheetStatus(row.marks, row.scoringVersion, row.sent) === "sent") summary.unchanged += 1;
     else queue.push({ row, report: reportFrom(row, scores, input.dates ?? {}) });
   }
 

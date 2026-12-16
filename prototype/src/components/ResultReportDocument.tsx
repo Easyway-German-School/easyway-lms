@@ -14,6 +14,12 @@ import {
 export default function ResultReportDocument({ report }: { report: ResultReportData }) {
   const period = coursePeriod(report);
   const cell = "border border-slate-900 px-2 py-1.5 text-left align-middle sm:px-3";
+  // v2 reports print their own literal /100-per-skill, /400-grand-total figures;
+  // v1 (frozen, historical) prints the /25-per-skill, /100-grand-total it always has.
+  const skillMax = report.raw ? report.raw.maxTotal / REPORT_ROWS.length : REPORT_SKILL_MAX;
+  const grandMax = report.raw ? report.raw.maxTotal : REPORT_SKILL_MAX * REPORT_ROWS.length;
+  const skillScore = (skill: (typeof REPORT_ROWS)[number]["skill"]) => (report.raw ? report.raw.skills[skill] : report.skills[skill]);
+  const grandScore = report.raw ? report.raw.total : report.total;
 
   return (
     <div className="mx-auto w-full max-w-[640px] bg-white p-5 font-serif text-slate-900 shadow-lg sm:p-10">
@@ -54,14 +60,14 @@ export default function ResultReportDocument({ report }: { report: ResultReportD
           {REPORT_ROWS.map(({ skill, label }) => (
             <tr key={skill}>
               <td className={cell}>{label}</td>
-              <td className={cell}>{report.skills[skill]}</td>
-              <td className={cell}>{REPORT_SKILL_MAX}</td>
+              <td className={cell}>{skillScore(skill)}</td>
+              <td className={cell}>{skillMax}</td>
             </tr>
           ))}
           <tr className="font-bold">
             <td className={`${cell} break-words`}>GESAMTPUNKTZAHL</td>
-            <td className={cell}>{report.total}</td>
-            <td className={cell}>{REPORT_SKILL_MAX * REPORT_ROWS.length}</td>
+            <td className={cell}>{grandScore}</td>
+            <td className={cell}>{grandMax}</td>
           </tr>
         </tbody>
       </table>
