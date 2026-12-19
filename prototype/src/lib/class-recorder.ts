@@ -107,8 +107,25 @@ export async function ensureRecordingStarted(input: StartRecordingInput): Promis
       ? await prisma.lecturer.findUnique({ where: { userId: input.startedByUserId }, select: { id: true } })
       : null;
 
+    const attempt =
+      (await prisma.classRecording.count({
+        where: { roomName: input.roomName, startedAt: { gte: startOfToday() } },
+      })) + 1;
+
+    const objectKey = recordingObjectKey({
+      branchName: input.branchName,
+      level: input.level,
+      roomName: input.roomName,
+      attempt,
+    });
+
     // A capture that LiveKit still has running but we lost the row for — a
     // restarted dev server, say. Adopt it rather than starting a second one.
+    // `objectKey` is a best guess here (LiveKit's own fileResults is the real
+    // answer once it finishes), but a guess beats leaving it null: a null
+    // objectKey is invisible to `reconcileRecordings`, so a room that never
+    // sends its webhook would sit "active" forever — and the spend estimate
+    // below counts every "active" row as still running every time it is read.
     const live = await client.listEgress({ roomName: input.roomName, active: true });
     if (live.length > 0) {
       const adopted = live[0];
@@ -124,23 +141,12 @@ export async function ensureRecordingStarted(input: StartRecordingInput): Promis
           lecturerId: startedByLecturer?.id ?? null,
           privateClassId: input.privateClassId ?? null,
           status: "active",
+          objectKey,
         },
         update: {},
       });
       return adopted.egressId;
     }
-
-    const attempt =
-      (await prisma.classRecording.count({
-        where: { roomName: input.roomName, startedAt: { gte: startOfToday() } },
-      })) + 1;
-
-    const objectKey = recordingObjectKey({
-      branchName: input.branchName,
-      level: input.level,
-      roomName: input.roomName,
-      attempt,
-    });
 
     /**
      * OUR OWN RECORDER, when switched on (`RECORDING_BACKEND`, see lib/recorder.ts).
@@ -824,8 +830,14 @@ export async function reconcileRecordings(): Promise<{ checked: number; finalise
   // `EGRESS_COMPLETE` (the bug this used to have) is exactly how a class that
   // genuinely never recorded ends up with a Material row pointing at a file
   // that was never written.
+  // objectKey is not required here: a LiveKit row's own `listEgress` (below) can still carry a
+  // terminal status and fileResults without it, and `finaliseRecording`'s failed/aborted branch
+  // never touches objectKey at all. Requiring it used to mean an adopted row that predates this
+  // fix — adoption once saved no objectKey — could never be checked and sat "active" forever,
+  // both unreconciled and, worse, counted by `liveKitMinutes` below as still running every time
+  // the spend estimate is read.
   const open = await prisma.classRecording.findMany({
-    where: { status: { in: ["active", "restarting"] }, objectKey: { not: null } },
+    where: { status: { in: ["active", "restarting"] } },
     select: { egressId: true, startedAt: true },
   });
   if (open.length === 0) return { checked: 0, finalised: 0 };
@@ -841,7 +853,20 @@ export async function reconcileRecordings(): Promise<{ checked: number; finalise
         if (await reconcileRecorderRecording(egressId, startedAt, staleBefore)) finalised += 1;
         continue;
       }
-      const [info] = await client.listEgress({ egressId });
+      // LiveKit answers an egress id it no longer knows about two different ways depending on how
+      // old it is: a recent one comes back as an empty list, but an old enough one gets dropped from
+      // its own index entirely and the Twirp call throws a 404 instead — caught below, not here, so
+      // it must be treated exactly the same as the empty-list case rather than falling into the
+      // generic catch, which used to just log it and leave the row stuck "active" forever (and, worse,
+      // counted by `liveKitMinutes` as still running, for as long as it went unnoticed).
+      let info: Awaited<ReturnType<typeof client.listEgress>>[number] | undefined;
+      try {
+        [info] = await client.listEgress({ egressId });
+      } catch (error) {
+        const status = (error as { status?: number } | null)?.status;
+        const code = (error as { code?: string } | null)?.code;
+        if (status !== 404 && code !== "not_found") throw error;
+      }
       if (!info) {
         if (startedAt.getTime() < staleBefore) {
           await prisma.classRecording.update({
