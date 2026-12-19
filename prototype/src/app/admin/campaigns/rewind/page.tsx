@@ -32,6 +32,133 @@ type Campaign = {
   people: Person[];
 };
 
+type HolidayPreview = { audienceCount: number; previewHtml: string | null; previewName: string | null };
+
+/**
+ * THE HOLIDAY PUSH — the actual fix for "nobody has used this."
+ *
+ * Reaching the card was gated behind a word game and findable only by
+ * stumbling onto /rewind — that gate is gone now, but two weeks of zero
+ * reach also means nobody who could have found it did. This sends every
+ * student and tutor their own real card directly, while the school is
+ * closed and an inbox has room. One click, and it is safe to click twice:
+ * the send is idempotent per person (see the route's dedupeKey).
+ */
+function HolidayCampaignPanel() {
+  const [preview, setPreview] = useState<HolidayPreview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sentCount, setSentCount] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadPreview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/campaigns/rewind/holiday-email", { cache: "no-store" });
+      if (!res.ok) throw new Error("Could not load the preview");
+      setPreview(await res.json());
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Could not load the preview");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPreview();
+  }, [loadPreview]);
+
+  async function send() {
+    setSending(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/campaigns/rewind/holiday-email", { method: "POST" });
+      if (!res.ok) throw new Error("The send did not go through");
+      const body = await res.json();
+      setSentCount(body.queued ?? 0);
+      setConfirming(false);
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : "The send did not go through");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <section className="rounded-3xl border-2 border-[var(--accent)]/40 bg-gradient-to-br from-[var(--accent)]/10 to-transparent p-6 shadow-sm">
+      <h2 className="text-lg font-bold">Send the holiday Rewind email</h2>
+      <p className="mt-1 max-w-[60ch] text-sm text-[var(--muted)]">
+        One email, to every student and tutor, with their own real card already inside it — "EasyWay is closed for
+        the holidays, here's your year." No word game, no hunting for the link.
+      </p>
+
+      {error ? <div className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</div> : null}
+
+      {sentCount !== null ? (
+        <div className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-4 text-sm font-semibold text-emerald-700">
+          Queued for {sentCount} people. It'll go out from the email queue over the next few minutes.
+        </div>
+      ) : (
+        <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start">
+          <div className="flex-1">
+            <p className="text-sm font-semibold text-[var(--foreground)]">
+              {loading ? "Counting who this reaches…" : `Reaches ${preview?.audienceCount ?? 0} people.`}
+            </p>
+            {preview?.previewName ? (
+              <p className="mt-1 text-xs text-[var(--muted)]">Preview below is {preview.previewName}&apos;s real card.</p>
+            ) : null}
+
+            {!confirming ? (
+              <button
+                type="button"
+                disabled={loading || sending || !preview?.audienceCount}
+                onClick={() => setConfirming(true)}
+                className="mt-3 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-bold text-black disabled:opacity-50"
+              >
+                Send to everyone
+              </button>
+            ) : (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-[var(--foreground)]">
+                  Send to all {preview?.audienceCount ?? 0}, right now?
+                </span>
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void send()}
+                  className="rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {sending ? "Sending…" : "Yes, send"}
+                </button>
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => setConfirming(false)}
+                  className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+
+          {preview?.previewHtml ? (
+            <div className="w-full overflow-hidden rounded-2xl border border-[var(--border)] sm:w-[360px]">
+              <iframe
+                title="Holiday Rewind email preview"
+                srcDoc={preview.previewHtml}
+                className="h-[420px] w-full bg-white"
+              />
+            </div>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ago(iso: string | null) {
   if (!iso) return "—";
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -107,6 +234,8 @@ export default function RewindCampaignPage() {
             Every student and tutor who reached their card, and who actually put it on their own status.
           </p>
         </div>
+
+        <HolidayCampaignPanel />
 
         <div className="grid grid-cols-3 gap-4 sm:max-w-md">
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">

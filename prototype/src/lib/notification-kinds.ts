@@ -78,6 +78,8 @@ export const KIND = {
   missionControlIncident: "mission_control.incident",
   /** Someone actually shared their EasyWay Rewind card — the campaign's own virality signal. See /api/rewind/track. */
   rewindShared: "rewind.shared",
+  /** The year-end push telling everyone their Rewind card is ready. */
+  rewindHoliday: "rewind.holiday_campaign",
   /** Mission Control's auto-heal: this student's screen stopped checking in while stale; a nudge to reopen the app. See src/lib/auto-heal.ts. */
   portalResync: "portal.resync",
   /** A student asked the office for help, or wrote back on a thread. */

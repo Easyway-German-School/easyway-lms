@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import UnlockGame from "./UnlockGame";
 import { ARCHETYPE_ICONS, RewindPosterCard } from "./RewindPosterCard";
 import type { RewindData } from "@/lib/rewind";
 
@@ -223,7 +222,13 @@ function ShareCard({ data }: { data: RewindData }) {
 }
 
 export default function RewindExperience({ data }: { data: RewindData }) {
-  const [phase, setPhase] = useState<"game" | "shuffle" | "deck">("game");
+  /**
+   * No "spell the word" gate anymore — the only thing it was ever doing was
+   * sitting between a student and the one thing they came for. Two weeks
+   * live and not one person had made it to the card. The shuffle is purely
+   * decorative beat before the deck opens, not an obstacle.
+   */
+  const [phase, setPhase] = useState<"shuffle" | "deck">("shuffle");
   const [index, setIndex] = useState(0);
   const [autoplay, setAutoplay] = useState(true);
   const slides = useMemo(buildSlides, []);
@@ -248,8 +253,6 @@ export default function RewindExperience({ data }: { data: RewindData }) {
 
   return (
     <div className="relative mx-auto flex h-full max-w-[480px] flex-col overflow-hidden bg-[#0b0b0c]">
-      {phase === "game" && <UnlockGame onSolved={() => setPhase("shuffle")} />}
-
       {phase === "shuffle" && (
         <div className="flex h-full items-center justify-center">
           {[0, 1, 2].map((i) => (
