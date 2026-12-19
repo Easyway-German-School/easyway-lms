@@ -51,6 +51,9 @@ function HolidayCampaignPanel() {
   const [sending, setSending] = useState(false);
   const [sentCount, setSentCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [testEmail, setTestEmail] = useState("");
+  const [testSending, setTestSending] = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
 
   const loadPreview = useCallback(async () => {
     setLoading(true);
@@ -69,6 +72,25 @@ function HolidayCampaignPanel() {
   useEffect(() => {
     void loadPreview();
   }, [loadPreview]);
+
+  async function sendTest() {
+    setTestSending(true);
+    setTestResult(null);
+    try {
+      const res = await fetch("/api/admin/campaigns/rewind/holiday-email/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: testEmail }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.sent) throw new Error(body.error || "The test send did not go through");
+      setTestResult(`Sent to ${testEmail}${body.sampleName ? ` — ${body.sampleName}'s card, as the sample` : ""}.`);
+    } catch (testError) {
+      setTestResult(testError instanceof Error ? `Failed: ${testError.message}` : "The test send did not go through");
+    } finally {
+      setTestSending(false);
+    }
+  }
 
   async function send() {
     setSending(true);
@@ -95,6 +117,25 @@ function HolidayCampaignPanel() {
       </p>
 
       {error ? <div className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</div> : null}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+        <input
+          type="email"
+          value={testEmail}
+          onChange={(e) => setTestEmail(e.target.value)}
+          placeholder="your@email.com"
+          className="min-w-[220px] flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-1.5 text-sm"
+        />
+        <button
+          type="button"
+          disabled={testSending || !testEmail}
+          onClick={() => void sendTest()}
+          className="rounded-full border border-[var(--accent)]/50 bg-[var(--accent)]/10 px-4 py-1.5 text-sm font-bold text-[var(--accent)] disabled:opacity-50"
+        >
+          {testSending ? "Sending…" : "Send test to this address"}
+        </button>
+        {testResult ? <span className="text-xs text-[var(--muted)]">{testResult}</span> : null}
+      </div>
 
       {sentCount !== null ? (
         <div className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-4 text-sm font-semibold text-emerald-700">
