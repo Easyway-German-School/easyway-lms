@@ -65,10 +65,21 @@ export function monthStartUtc(now: Date): Date {
 }
 
 /** Minutes recorded by LiveKit this month: finished ones by their duration, one still running by how long it has run. */
+/**
+ * A class that is genuinely still being recorded by LiveKit has been live for minutes or a few
+ * hours, never days — `reconcileRecordings` closes out anything older on its own cron pass. Capping
+ * what a still-"active" row with no duration yet can add here means a row that cron has not reached
+ * yet (or, as happened in December, one a stale filter was skipping entirely) stops inflating this
+ * estimate without bound every time the spend panel is read, instead of only being fixed once seen.
+ */
+const MAX_ACTIVE_SECONDS_COUNTED = 6 * 3_600;
+
 export function liveKitMinutes(rows: { durationSeconds: number | null; startedAt: Date; status: string }[], now: Date): number {
   const seconds = rows.reduce((sum, r) => {
     if (r.durationSeconds != null) return sum + Math.max(0, r.durationSeconds);
-    return r.status === "active" ? sum + Math.max(0, (now.getTime() - r.startedAt.getTime()) / 1000) : sum;
+    if (r.status !== "active") return sum;
+    const elapsed = Math.max(0, (now.getTime() - r.startedAt.getTime()) / 1000);
+    return sum + Math.min(elapsed, MAX_ACTIVE_SECONDS_COUNTED);
   }, 0);
   return Math.ceil(seconds / 60);
 }
