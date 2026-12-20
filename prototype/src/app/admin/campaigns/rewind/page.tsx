@@ -110,7 +110,7 @@ function HolidayCampaignPanel() {
 
   return (
     <section className="rounded-3xl border-2 border-[var(--accent)]/40 bg-gradient-to-br from-[var(--accent)]/10 to-transparent p-6 shadow-sm">
-      <h2 className="text-lg font-bold">Send the holiday Rewind email</h2>
+      <h2 className="text-lg font-bold">Send the holiday Wrap email</h2>
       <p className="mt-1 max-w-[60ch] text-sm text-[var(--muted)]">
         One email, to every student and tutor, with their own real card already inside it — "EasyWay is closed for
         the holidays, here's your year." No word game, no hunting for the link.
@@ -188,7 +188,7 @@ function HolidayCampaignPanel() {
           {preview?.previewHtml ? (
             <div className="w-full overflow-hidden rounded-2xl border border-[var(--border)] sm:w-[360px]">
               <iframe
-                title="Holiday Rewind email preview"
+                title="Holiday Wrap email preview"
                 srcDoc={preview.previewHtml}
                 className="h-[420px] w-full bg-white"
               />
@@ -238,7 +238,7 @@ export default function RewindCampaignPage() {
   if (loading && !data) {
     return (
       <AdminShell>
-        <p className="text-sm text-[var(--muted)]">Reading the Rewind campaign…</p>
+        <p className="text-sm text-[var(--muted)]">Reading the Wrap campaign…</p>
       </AdminShell>
     );
   }
@@ -269,7 +269,7 @@ export default function RewindCampaignPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-[var(--foreground)]">
             <SparklesIcon className="h-6 w-6 text-[var(--accent)]" />
-            EasyWay Rewind campaign
+            EasyWay Wrap campaign
           </h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
             Every student and tutor who reached their card, and who actually put it on their own status.

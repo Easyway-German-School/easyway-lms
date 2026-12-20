@@ -41,7 +41,7 @@ function buildSlides(): Slide[] {
       id: "cover",
       render: (d) => (
         <>
-          <Eyebrow>EasyWay Rewind</Eyebrow>
+          <Eyebrow>EasyWay Wrap</Eyebrow>
           <motion.div
             initial={{ opacity: 0, scale: 0.5, rotate: -30 }}
             animate={{ opacity: 1, scale: 1, rotate: 0 }}
@@ -163,8 +163,8 @@ function ShareCard({ data }: { data: RewindData }) {
 
   async function share() {
     const shareData = {
-      title: "EasyWay Rewind",
-      text: `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year · ${data.classesCount} ${data.classesLabel}. #EasyWayRewind`,
+      title: "EasyWay Wrap",
+      text: `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year · ${data.classesCount} ${data.classesLabel}. #EasyWayWrap`,
     };
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
@@ -204,7 +204,7 @@ function ShareCard({ data }: { data: RewindData }) {
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(
-                `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year. #EasyWayRewind`,
+                `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year. #EasyWayWrap`,
               );
               setShared(true);
               trackRewind("shared", "copy");

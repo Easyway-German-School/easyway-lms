@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getRewindData } from "@/lib/rewind";
 import { renderRewindHolidayEmail } from "@/lib/rewind-holiday-email";
 import { sendEmail } from "@/lib/mailer";
+import { avatarOrDefault, BACKGROUNDS } from "@/lib/avatar";
 
 /**
  * A TEST SEND — one address, entirely separate from the real campaign.
@@ -33,11 +34,12 @@ export async function POST(request: Request) {
   const tenantFilter = gate.session.user.tenantId ? { tenantId: gate.session.user.tenantId } : {};
   const sampleStudent = await prisma.student.findFirst({
     where: { user: { ...tenantFilter, analyticsOptOutAt: null } },
-    select: { admission: true, user: { select: { id: true, name: true } } },
+    select: { admission: true, avatar: true, user: { select: { id: true, name: true } } },
   });
 
   let sampleName: string | null = null;
   let photoUrl: string | null = null;
+  let avatarColor: string | null = null;
   let data = null;
   if (sampleStudent) {
     sampleName = sampleStudent.user.name;
@@ -46,15 +48,16 @@ export async function POST(request: Request) {
         ? (sampleStudent.admission as Record<string, unknown>)
         : null;
     photoUrl = typeof admission?.photoUrl === "string" ? admission.photoUrl : null;
+    avatarColor = BACKGROUNDS[avatarOrDefault(sampleStudent.avatar, sampleStudent.user.name ?? sampleStudent.user.id).bg];
     const rewind = await getRewindData(sampleStudent.user.id, "student");
     data = rewind && rewind.classesCount > 0 ? rewind : null;
   }
 
-  const html = renderRewindHolidayEmail({ recipientName: sampleName, data, photoUrl });
+  const html = renderRewindHolidayEmail({ recipientName: sampleName, data, photoUrl, avatarColor });
 
   const result = await sendEmail({
     to,
-    subject: "[TEST] Your EasyWay Rewind is ready",
+    subject: "[TEST] Your EasyWay Wrap is ready",
     html,
     type: "rewind.holiday_campaign.test",
     identity: "support",
