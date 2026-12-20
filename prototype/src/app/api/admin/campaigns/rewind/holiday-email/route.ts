@@ -120,6 +120,7 @@ export async function GET() {
       data,
       photoUrl: sample.photoUrl,
       avatarColor: sample.avatarColor,
+      role: sample.role,
     });
     previewName = sample.name;
   }
@@ -144,6 +145,7 @@ export async function POST() {
         data,
         photoUrl: person.photoUrl,
         avatarColor: person.avatarColor,
+        role: person.role,
       }),
     );
   }
