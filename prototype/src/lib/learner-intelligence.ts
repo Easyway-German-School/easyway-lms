@@ -1,4 +1,6 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { runUnscoped } from "@/lib/tenant/context";
 import {
   ARCHETYPES,
   WINDOW_DAYS,
@@ -226,15 +228,36 @@ export async function refreshProfiles(userIds: string[], options: { force?: bool
           signals: profile.signals as unknown as object,
           computedAt: now,
         };
-        await prisma.learnerBehaviourProfile.upsert({
-          where: { userId },
-          // The tenant belongs on the create only. Under a scoped request the
-          // extension overwrites this with the caller's tenant; it is here so
-          // that an unscoped rebuild (a cron sweep) still stamps the row
-          // rather than leaving an unowned one behind.
-          create: { userId, tenantId: tenantOf.get(userId) ?? null, ...data },
-          update: data,
-        });
+        try {
+          await prisma.learnerBehaviourProfile.upsert({
+            where: { userId },
+            // The tenant belongs on the create only. Under a scoped request the
+            // extension overwrites this with the caller's tenant; it is here so
+            // that an unscoped rebuild (a cron sweep) still stamps the row
+            // rather than leaving an unowned one behind.
+            create: { userId, tenantId: tenantOf.get(userId) ?? null, ...data },
+            update: data,
+          });
+        } catch (error) {
+          /**
+           * SELF-HEALING for exactly the un-tenanted-row case the comment
+           * above describes. P2025 here means the row exists but under a
+           * tenantId this scope's filter won't match, so the upsert can
+           * neither see it to update nor create it fresh (the row's own
+           * unique userId blocks that). This table is a pure cache (see the
+           * file header) — the data is fine, only the stamp is wrong — so the
+           * fix is to delete and recreate it correctly stamped. Done
+           * unscoped because that is the only way to reach a row this
+           * request's own tenant filter hides from it.
+           */
+          if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2025") throw error;
+          await runUnscoped(`re-tenanting a stale LearnerBehaviourProfile row for ${userId}`, async () => {
+            await prisma.learnerBehaviourProfile.deleteMany({ where: { userId } });
+            await prisma.learnerBehaviourProfile.create({
+              data: { userId, tenantId: tenantOf.get(userId) ?? null, ...data },
+            });
+          });
+        }
         written += 1;
       }),
     );
