@@ -8,6 +8,7 @@ import {
   SparklesIcon,
 } from "@/components/icons";
 import type { RewindData } from "@/lib/rewind";
+import { mosaicDataUri } from "@/lib/rewind-mosaic";
 
 export const ARCHETYPE_ICONS = {
   flame: FlameIcon,
@@ -28,6 +29,7 @@ export const ARCHETYPE_ICONS = {
 export function RewindPosterCard({ data }: { data: RewindData }) {
   const Icon = ARCHETYPE_ICONS[data.archetype.icon];
   const ring = data.avatarColor ?? "var(--accent)";
+  const accent = data.role === "tutor" ? "#7FD8DC" : "#D4AF37";
   return (
     <div
       className="relative mx-auto flex w-[220px] flex-col justify-between overflow-hidden rounded-[22px] border border-white/10 p-4 text-left text-white shadow-2xl"
@@ -37,13 +39,24 @@ export function RewindPosterCard({ data }: { data: RewindData }) {
           "radial-gradient(120% 70% at 15% 0%, rgba(255,122,26,.35), transparent 55%), linear-gradient(185deg,#1a1410,#0a0809 70%)",
       }}
     >
-      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.1em] opacity-85">
-        <span className="flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" /> EasyWay
+      {/* eslint-disable-next-line @next/next/no-img-element -- a data-URI pattern tile, not an optimisable asset. */}
+      <img src={mosaicDataUri(accent)} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small sticker, not worth next/image's overhead here. */}
+      <img
+        src="/mascot/becca-celebrating-bust.png"
+        alt=""
+        className="pointer-events-none absolute -bottom-3 -right-4 h-20 w-20 rotate-[8deg] object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.5)]"
+      />
+
+      <div className="relative z-10 flex items-center justify-between">
+        <span className="flex items-center gap-1.5 rounded-full bg-black/40 py-1 pl-1 pr-2.5 backdrop-blur-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element -- the real wordmark, not a decoded next/image asset. */}
+          <img src="/logo-mark.png" alt="EasyWay" className="h-4 w-4 rounded-full object-contain" />
+          <span className="text-[10px] font-bold uppercase tracking-[0.1em]">EasyWay</span>
         </span>
-        <span>{data.year}</span>
+        <span className="relative z-10 text-[10px] font-bold uppercase tracking-[0.1em] opacity-85">{data.year}</span>
       </div>
-      <div>
+      <div className="relative z-10">
         <div className="mb-2 flex items-center gap-2.5">
           {data.photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- a share card rendered off-domain photos; next/image's loader would reject them.
@@ -80,7 +93,7 @@ export function RewindPosterCard({ data }: { data: RewindData }) {
           </div>
         </div>
       </div>
-      <div className="flex justify-between text-[9px] opacity-60">
+      <div className="relative z-10 flex justify-between text-[9px] opacity-60">
         <span>easywaylms.com</span>
         <span>world-class</span>
       </div>
