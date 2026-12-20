@@ -24,7 +24,8 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const kind = body?.kind === "shared" ? "shared" : body?.kind === "generated" ? "generated" : null;
   if (!kind) return NextResponse.json({ error: "Bad request" }, { status: 400 });
-  const method = kind === "shared" && (body?.method === "native" || body?.method === "copy") ? body.method : null;
+  const validMethods = ["native", "copy", "image", "download"];
+  const method = kind === "shared" && validMethods.includes(body?.method) ? body.method : null;
 
   const role = session.user.role === "lecturer" ? "tutor" : "student";
 

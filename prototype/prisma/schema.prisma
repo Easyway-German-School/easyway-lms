@@ -5216,7 +5216,7 @@ model RewindEvent {
   role      String
   /** "generated" (reached the share card) | "shared" (pressed Share or Copy). */
   kind      String
-  /** "native" | "copy" — only set when kind is "shared". */
+  /** "native" | "copy" | "image" | "download" — only set when kind is "shared". */
   method    String?
   /** The RewindData this person actually saw, frozen at this moment. */
   snapshot  Json

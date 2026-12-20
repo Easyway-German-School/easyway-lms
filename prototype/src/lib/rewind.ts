@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { profileFor } from "@/lib/learner-intelligence";
+import { isUsableProfilePhoto } from "@/lib/photo-quality";
+import { avatarOrDefault, BACKGROUNDS } from "@/lib/avatar";
 
 /**
  * EASYWAY REWIND — the year-end, share-to-WhatsApp-status recap.
@@ -117,6 +119,14 @@ export type RewindData = {
   communityHeadline: string;
   communitySub: string;
   cardTagline: string;
+  /**
+   * Only ever set once isUsableProfilePhoto() (src/lib/photo-quality.ts) has
+   * actually vetted it — null means "show the initial", never "photo pending".
+   * A caller never needs its own face/quality check; this field already is one.
+   */
+  photoUrl: string | null;
+  /** The student's own avatar colour (src/lib/avatar.ts). Null for tutors. */
+  avatarColor: string | null;
 };
 
 export async function getStudentRewind(userId: string): Promise<RewindData | null> {
@@ -127,20 +137,30 @@ export async function getStudentRewind(userId: string): Promise<RewindData | nul
       level: true,
       classesStartedAt: true,
       createdAt: true,
+      admission: true,
+      avatar: true,
       user: { select: { name: true, tenantId: true } },
     },
   });
   if (!student) return null;
 
+  const admission =
+    student.admission && typeof student.admission === "object" && !Array.isArray(student.admission)
+      ? (student.admission as Record<string, unknown>)
+      : null;
+  const rawPhotoUrl = typeof admission?.photoUrl === "string" ? admission.photoUrl : null;
+  const avatarColor = BACKGROUNDS[avatarOrDefault(student.avatar, student.user.name ?? userId).bg];
+
   const now = new Date();
   const yearStart = new Date(now.getFullYear(), 0, 1);
 
-  const [profile, attendanceRows] = await Promise.all([
+  const [profile, attendanceRows, photoUrl] = await Promise.all([
     profileFor(userId, student.user.name ?? undefined),
     prisma.attendance.findMany({
       where: { studentId: student.id, present: true, date: { gte: yearStart } },
       select: { id: true },
     }),
+    isUsableProfilePhoto(rawPhotoUrl).then((usable) => (usable ? rawPhotoUrl : null)),
   ]);
 
   const classesCount = attendanceRows.length;
@@ -187,6 +207,8 @@ export async function getStudentRewind(userId: string): Promise<RewindData | nul
       ? `Ahead of most of your cohort on time actually spent practising, not just attending.`
       : "Still early days for a cohort comparison — the habit itself is the win so far.",
     cardTagline: `${firstName(name)} is becoming globally relevant.`,
+    photoUrl,
+    avatarColor,
   };
 }
 
@@ -196,6 +218,7 @@ export async function getTutorRewind(userId: string): Promise<RewindData | null>
     select: {
       id: true,
       startedAt: true,
+      photoUrl: true,
       user: { select: { name: true, tenantId: true, createdAt: true } },
     },
   });
@@ -204,12 +227,13 @@ export async function getTutorRewind(userId: string): Promise<RewindData | null>
   const now = new Date();
   const yearStart = new Date(now.getFullYear(), 0, 1);
 
-  const [profile, rows] = await Promise.all([
+  const [profile, rows, photoUrl] = await Promise.all([
     profileFor(userId, lecturer.user.name ?? undefined),
     prisma.attendance.findMany({
       where: { student: { tutorId: lecturer.id }, date: { gte: yearStart } },
       select: { date: true, deliveryHalf: true, studentId: true },
     }),
+    isUsableProfilePhoto(lecturer.photoUrl).then((usable) => (usable ? lecturer.photoUrl : null)),
   ]);
 
   const sessionKeys = new Set(rows.map((r) => `${r.date.toISOString().slice(0, 10)}_${r.deliveryHalf}`));
@@ -257,6 +281,8 @@ export async function getTutorRewind(userId: string): Promise<RewindData | null>
       ? "Measured on time actually invested in teaching, not just a roster count."
       : "Still early days for a staff-wide comparison — the hours already speak for themselves.",
     cardTagline: `${firstName(name)} is shaping the next generation of German speakers.`,
+    photoUrl,
+    avatarColor: null,
   };
 }
 
