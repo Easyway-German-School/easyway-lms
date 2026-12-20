@@ -31,10 +31,20 @@ import { KIND, notify } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
+/** People per batch when building cards for the real send — see the POST handler. */
+const SEND_CHUNK = 20;
+
 type Scope = "students" | "tutors" | "all";
 
 function parseScope(value: string | null): Scope {
   return value === "students" || value === "tutors" ? value : "all";
+}
+
+function dedupeKeyFor(scope: Scope): string {
+  // Per-scope and per-year on purpose: a second click of "Send" for the
+  // SAME scope must re-queue nobody, but sending students today and tutors
+  // tomorrow are two different actions, not a repeat of one.
+  return `rewind-holiday-${scope}-${new Date().getFullYear()}`;
 }
 
 type Recipient = {
@@ -105,7 +115,15 @@ export async function GET(request: Request) {
   if (!gate.ok) return gate.response;
 
   const scope = parseScope(new URL(request.url).searchParams.get("scope"));
-  const people = await collectRecipients(gate.session.user.tenantId ?? null, scope);
+  const [people, alreadySentCount] = await Promise.all([
+    collectRecipients(gate.session.user.tenantId ?? null, scope),
+    // Lets the panel say "already sent" on a reload instead of looking like a
+    // fresh, unsent campaign — the send itself is idempotent (dedupeKey), but
+    // the admin UI had no memory of that fact across a page load, which is
+    // exactly what made a slow 1000+-person send look like it might not have
+    // gone through.
+    prisma.notification.count({ where: { kind: KIND.rewindHoliday, dedupeKey: dedupeKeyFor(scope) } }),
+  ]);
   const sample = people.find((p) => !p.optedOut) ?? people[0] ?? null;
 
   let previewHtml: string | null = null;
@@ -128,6 +146,8 @@ export async function GET(request: Request) {
     tutorCount: people.filter((p) => p.role === "tutor").length,
     previewHtml,
     previewName,
+    alreadySent: alreadySentCount > 0,
+    alreadySentCount,
   });
 }
 
@@ -139,17 +159,26 @@ export async function POST(request: Request) {
   const people = await collectRecipients(gate.session.user.tenantId ?? null, scope);
   if (people.length === 0) return NextResponse.json({ queued: 0, skipped: 0 });
 
+  // Chunked and parallel, not one-by-one — building a real card does a real
+  // DB round trip (getRewindData), and a fully sequential loop over a
+  // thousand-plus people is what turned the office's last send into a long
+  // enough wait that reloading the page while it ran looked like a failure.
   const cardByUserId = new Map<string, string>();
-  for (const person of people) {
-    const data = await cardFor(person);
-    cardByUserId.set(
-      person.userId,
-      renderRewindHolidayEmail({
-        recipientName: person.name,
-        data,
-        photoUrl: data?.photoUrl ?? null,
-        avatarColor: data?.avatarColor ?? null,
-        role: person.role,
+  for (let offset = 0; offset < people.length; offset += SEND_CHUNK) {
+    const batch = people.slice(offset, offset + SEND_CHUNK);
+    await Promise.all(
+      batch.map(async (person) => {
+        const data = await cardFor(person);
+        cardByUserId.set(
+          person.userId,
+          renderRewindHolidayEmail({
+            recipientName: person.name,
+            data,
+            photoUrl: data?.photoUrl ?? null,
+            avatarColor: data?.avatarColor ?? null,
+            role: person.role,
+          }),
+        );
       }),
     );
   }
@@ -163,10 +192,7 @@ export async function POST(request: Request) {
     link: "/rewind",
     email: true,
     push: true,
-    // Per-scope and per-year on purpose: a second click of "Send" for the
-    // SAME scope must re-queue nobody, but sending students today and tutors
-    // tomorrow are two different actions, not a repeat of one.
-    dedupeKey: `rewind-holiday-${scope}-${new Date().getFullYear()}`,
+    dedupeKey: dedupeKeyFor(scope),
     emailHtmlFor: (recipient) => cardByUserId.get(recipient.id) ?? null,
   });
 

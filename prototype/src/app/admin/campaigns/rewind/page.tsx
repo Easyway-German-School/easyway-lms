@@ -38,6 +38,9 @@ type HolidayPreview = {
   tutorCount: number;
   previewHtml: string | null;
   previewName: string | null;
+  /** From the server, not session state — survives a reload, unlike sentCount below. */
+  alreadySent: boolean;
+  alreadySentCount: number;
 };
 
 type Scope = "students" | "tutors";
@@ -58,6 +61,7 @@ function ScopePanel({ scope, label }: { scope: Scope; label: string }) {
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [sentCount, setSentCount] = useState<number | null>(null);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadPreview = useCallback(async () => {
@@ -107,6 +111,18 @@ function ScopePanel({ scope, label }: { scope: Scope; label: string }) {
       {sentCount !== null ? (
         <div className="mt-3 rounded-lg border border-emerald-400/40 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700">
           Queued for {sentCount}. It'll go out from the email queue over the next few minutes.
+        </div>
+      ) : preview?.alreadySent && !resending ? (
+        <div className="mt-3 rounded-lg border border-emerald-400/40 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700">
+          Already sent, to {preview.alreadySentCount}. Clicking "Send to {label.toLowerCase()}" again queues nobody
+          twice — it only reaches anyone new since the last send.
+          <button
+            type="button"
+            onClick={() => setResending(true)}
+            className="mt-2 block text-[11px] font-bold underline underline-offset-2"
+          >
+            Send again anyway
+          </button>
         </div>
       ) : (
         <>
