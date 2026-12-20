@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { getRewindData } from "@/lib/rewind";
 import { renderRewindHolidayEmail } from "@/lib/rewind-holiday-email";
 import { sendEmail } from "@/lib/mailer";
-import { avatarOrDefault, BACKGROUNDS } from "@/lib/avatar";
 
 /**
  * A TEST SEND — one address, entirely separate from the real campaign.
@@ -12,9 +11,11 @@ import { avatarOrDefault, BACKGROUNDS } from "@/lib/avatar";
  * Sends immediately (not queued, not through notify()) to whatever address
  * the admin typed in, using one real student or tutor's actual card as the
  * sample content — so what lands in the inbox is exactly what a real
- * recipient would see, not a mock-up. Deliberately has no audience query, no
- * dedupeKey, and never touches the `Notification` table: running this a
- * hundred times changes nothing about who the real send below will reach.
+ * recipient would see, not a mock-up. `role` picks which: the office needs to
+ * see both variants (they're visibly different palettes now) before trusting
+ * either send. Deliberately has no audience query, no dedupeKey, and never
+ * touches the `Notification` table: running this a hundred times changes
+ * nothing about who the real send below will reach.
  */
 
 export const dynamic = "force-dynamic";
@@ -30,34 +31,39 @@ export async function POST(request: Request) {
   if (!EMAIL_RE.test(to)) {
     return NextResponse.json({ error: "That doesn't look like an email address" }, { status: 400 });
   }
+  const role: "student" | "tutor" = body.role === "tutor" ? "tutor" : "student";
 
   const tenantFilter = gate.session.user.tenantId ? { tenantId: gate.session.user.tenantId } : {};
-  const sampleStudent = await prisma.student.findFirst({
-    where: { user: { ...tenantFilter, analyticsOptOutAt: null } },
-    select: { admission: true, avatar: true, user: { select: { id: true, name: true } } },
-  });
+  const sampleUser =
+    role === "tutor"
+      ? await prisma.lecturer.findFirst({
+          where: { user: { ...tenantFilter, analyticsOptOutAt: null } },
+          select: { user: { select: { id: true, name: true } } },
+        })
+      : await prisma.student.findFirst({
+          where: { user: { ...tenantFilter, analyticsOptOutAt: null } },
+          select: { user: { select: { id: true, name: true } } },
+        });
 
   let sampleName: string | null = null;
-  let photoUrl: string | null = null;
-  let avatarColor: string | null = null;
   let data = null;
-  if (sampleStudent) {
-    sampleName = sampleStudent.user.name;
-    const admission =
-      sampleStudent.admission && typeof sampleStudent.admission === "object" && !Array.isArray(sampleStudent.admission)
-        ? (sampleStudent.admission as Record<string, unknown>)
-        : null;
-    photoUrl = typeof admission?.photoUrl === "string" ? admission.photoUrl : null;
-    avatarColor = BACKGROUNDS[avatarOrDefault(sampleStudent.avatar, sampleStudent.user.name ?? sampleStudent.user.id).bg];
-    const rewind = await getRewindData(sampleStudent.user.id, "student");
+  if (sampleUser) {
+    sampleName = sampleUser.user.name;
+    const rewind = await getRewindData(sampleUser.user.id, role);
     data = rewind && rewind.classesCount > 0 ? rewind : null;
   }
 
-  const html = renderRewindHolidayEmail({ recipientName: sampleName, data, photoUrl, avatarColor });
+  const html = renderRewindHolidayEmail({
+    recipientName: sampleName,
+    data,
+    photoUrl: data?.photoUrl ?? null,
+    avatarColor: data?.avatarColor ?? null,
+    role,
+  });
 
   const result = await sendEmail({
     to,
-    subject: "[TEST] Your EasyWay Wrap is ready",
+    subject: `[TEST] Your EasyWay Wrap is ready (${role})`,
     html,
     type: "rewind.holiday_campaign.test",
     identity: "support",

@@ -27,6 +27,7 @@ export const ARCHETYPE_ICONS = {
  */
 export function RewindPosterCard({ data }: { data: RewindData }) {
   const Icon = ARCHETYPE_ICONS[data.archetype.icon];
+  const ring = data.avatarColor ?? "var(--accent)";
   return (
     <div
       className="relative mx-auto flex w-[220px] flex-col justify-between overflow-hidden rounded-[22px] border border-white/10 p-4 text-left text-white shadow-2xl"
@@ -43,8 +44,26 @@ export function RewindPosterCard({ data }: { data: RewindData }) {
         <span>{data.year}</span>
       </div>
       <div>
-        <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--accent)]">
-          <Icon className="h-3.5 w-3.5" /> {data.archetype.label}
+        <div className="mb-2 flex items-center gap-2.5">
+          {data.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a share card rendered off-domain photos; next/image's loader would reject them.
+            <img
+              src={data.photoUrl}
+              alt=""
+              className="h-10 w-10 rounded-full object-cover"
+              style={{ border: `2px solid ${ring}` }}
+            />
+          ) : (
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-sm font-bold"
+              style={{ border: `2px solid ${ring}` }}
+            >
+              {data.initial}
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--accent)]">
+            <Icon className="h-3.5 w-3.5" /> {data.archetype.label}
+          </div>
         </div>
         <h3 className="text-lg font-bold leading-tight">{data.cardTagline}</h3>
         <p className="mt-1 text-[11px] opacity-75">

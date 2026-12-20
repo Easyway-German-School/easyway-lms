@@ -4,10 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { getRewindData } from "@/lib/rewind";
 import { renderRewindHolidayEmail } from "@/lib/rewind-holiday-email";
 import { KIND, notify } from "@/lib/notify";
-import { avatarOrDefault, BACKGROUNDS } from "@/lib/avatar";
 
 /**
- * THE HOLIDAY REWIND CAMPAIGN — one real send, to everyone at once.
+ * THE HOLIDAY WRAP CAMPAIGN — one real send, to everyone at once.
  *
  * Rewind launched two weeks ago and the campaign monitor shows exactly 0
  * reached it. The problem was never the card — it's that nobody was ever
@@ -21,64 +20,57 @@ import { avatarOrDefault, BACKGROUNDS } from "@/lib/avatar";
  * office always sees the exact thing and the exact size before firing it.
  * POST is a single idempotent action: a repeat click costs nothing, because
  * `notify`'s dedupeKey is per-person and shared across this whole route.
+ *
+ * `scope` ("students" | "tutors" | "all") lets the office send each group as
+ * its own separate click — tutors get a visibly different card (teal/silver,
+ * "with thanks" copy — see rewind-holiday-email.ts), so sending them as one
+ * combined action invited exactly the mix-up this parameter exists to avoid.
+ * dedupeKey is suffixed by scope for the same reason: sending students today
+ * and tutors tomorrow must not look like a repeat click of the same action.
  */
 
 export const dynamic = "force-dynamic";
+
+type Scope = "students" | "tutors" | "all";
+
+function parseScope(value: string | null): Scope {
+  return value === "students" || value === "tutors" ? value : "all";
+}
 
 type Recipient = {
   userId: string;
   name: string | null;
   email: string | null;
   role: "student" | "tutor";
-  photoUrl: string | null;
-  /**
-   * The student's own chosen avatar colour (or their stable default, if they
-   * never picked one — every student has one of these, picked or not; see
-   * avatarOrDefault in src/lib/avatar.ts). Null for tutors, who don't have the
-   * avatar system at all. Used as a personalised accent ring around their
-   * photo/initial in the email, instead of a flat brand colour for everyone.
-   */
-  avatarColor: string | null;
   /** Opted out of behaviour tracking — gets the no-card fallback, never their real numbers. */
   optedOut: boolean;
 };
 
-async function collectRecipients(tenantId: string | null): Promise<Recipient[]> {
+async function collectRecipients(tenantId: string | null, scope: Scope): Promise<Recipient[]> {
   const tenantFilter = tenantId ? { tenantId } : {};
   const [students, lecturers] = await Promise.all([
-    prisma.student.findMany({
-      where: { user: tenantFilter },
-      select: {
-        admission: true,
-        avatar: true,
-        user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } },
-      },
-    }),
-    prisma.lecturer.findMany({
-      where: { user: tenantFilter },
-      select: {
-        photoUrl: true,
-        user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } },
-      },
-    }),
+    scope === "tutors"
+      ? []
+      : prisma.student.findMany({
+          where: { user: tenantFilter },
+          select: { user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } } },
+        }),
+    scope === "students"
+      ? []
+      : prisma.lecturer.findMany({
+          where: { user: tenantFilter },
+          select: { user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } } },
+        }),
   ]);
 
   const people: Recipient[] = [];
   for (const s of students) {
     if (!s.user.email) continue;
-    const admission =
-      s.admission && typeof s.admission === "object" && !Array.isArray(s.admission)
-        ? (s.admission as Record<string, unknown>)
-        : null;
-    const photoUrl = typeof admission?.photoUrl === "string" ? admission.photoUrl : null;
-    const avatarColor = BACKGROUNDS[avatarOrDefault(s.avatar, s.user.name ?? s.user.id).bg];
     people.push({
       userId: s.user.id,
       name: s.user.name,
       email: s.user.email,
       role: "student",
-      photoUrl,
-      avatarColor,
       optedOut: Boolean(s.user.analyticsOptOutAt),
     });
   }
@@ -89,26 +81,31 @@ async function collectRecipients(tenantId: string | null): Promise<Recipient[]> 
       name: l.user.name,
       email: l.user.email,
       role: "tutor",
-      photoUrl: l.photoUrl,
-      avatarColor: null,
       optedOut: Boolean(l.user.analyticsOptOutAt),
     });
   }
   return people;
 }
 
-/** A card worth sending — nobody gets told "0 classes this year" over the holidays. */
+/**
+ * A card worth sending — nobody gets told "0 classes this year" over the
+ * holidays. `data.photoUrl` and `data.avatarColor` are already vetted by
+ * getRewindData (src/lib/rewind.ts calls isUsableProfilePhoto on the way in),
+ * so nothing here re-checks a photo or re-derives a colour — there is exactly
+ * one place that decides whether a photo is good enough to show.
+ */
 async function cardFor(person: Recipient) {
   if (person.optedOut) return null;
   const data = await getRewindData(person.userId, person.role);
   return data && data.classesCount > 0 ? data : null;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const gate = await requireCapability("growth");
   if (!gate.ok) return gate.response;
 
-  const people = await collectRecipients(gate.session.user.tenantId ?? null);
+  const scope = parseScope(new URL(request.url).searchParams.get("scope"));
+  const people = await collectRecipients(gate.session.user.tenantId ?? null, scope);
   const sample = people.find((p) => !p.optedOut) ?? people[0] ?? null;
 
   let previewHtml: string | null = null;
@@ -118,21 +115,28 @@ export async function GET() {
     previewHtml = renderRewindHolidayEmail({
       recipientName: sample.name,
       data,
-      photoUrl: sample.photoUrl,
-      avatarColor: sample.avatarColor,
+      photoUrl: data?.photoUrl ?? null,
+      avatarColor: data?.avatarColor ?? null,
       role: sample.role,
     });
     previewName = sample.name;
   }
 
-  return NextResponse.json({ audienceCount: people.length, previewHtml, previewName });
+  return NextResponse.json({
+    audienceCount: people.length,
+    studentCount: people.filter((p) => p.role === "student").length,
+    tutorCount: people.filter((p) => p.role === "tutor").length,
+    previewHtml,
+    previewName,
+  });
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   const gate = await requireCapability("growth");
   if (!gate.ok) return gate.response;
 
-  const people = await collectRecipients(gate.session.user.tenantId ?? null);
+  const scope = parseScope(new URL(request.url).searchParams.get("scope"));
+  const people = await collectRecipients(gate.session.user.tenantId ?? null, scope);
   if (people.length === 0) return NextResponse.json({ queued: 0, skipped: 0 });
 
   const cardByUserId = new Map<string, string>();
@@ -143,8 +147,8 @@ export async function POST() {
       renderRewindHolidayEmail({
         recipientName: person.name,
         data,
-        photoUrl: person.photoUrl,
-        avatarColor: person.avatarColor,
+        photoUrl: data?.photoUrl ?? null,
+        avatarColor: data?.avatarColor ?? null,
         role: person.role,
       }),
     );
@@ -159,11 +163,12 @@ export async function POST() {
     link: "/rewind",
     email: true,
     push: true,
-    // Shared across every recipient on purpose: a second click of "Send" in
-    // the admin UI must re-queue nobody, whatever reason it was clicked again.
-    dedupeKey: `rewind-holiday-${new Date().getFullYear()}`,
+    // Per-scope and per-year on purpose: a second click of "Send" for the
+    // SAME scope must re-queue nobody, but sending students today and tutors
+    // tomorrow are two different actions, not a repeat of one.
+    dedupeKey: `rewind-holiday-${scope}-${new Date().getFullYear()}`,
     emailHtmlFor: (recipient) => cardByUserId.get(recipient.id) ?? null,
   });
 
-  return NextResponse.json({ queued: people.length, result });
+  return NextResponse.json({ queued: people.length, scope, result });
 }

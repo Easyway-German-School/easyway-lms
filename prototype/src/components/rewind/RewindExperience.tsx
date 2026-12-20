@@ -145,7 +145,7 @@ function buildSlides(): Slide[] {
 }
 
 /** Best-effort: the office finding out about a share a beat late is fine; a failed track() must never block the share itself. */
-function trackRewind(kind: "generated" | "shared", method?: "native" | "copy") {
+function trackRewind(kind: "generated" | "shared", method?: "native" | "copy" | "image" | "download") {
   void fetch("/api/rewind/track", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -156,32 +156,79 @@ function trackRewind(kind: "generated" | "shared", method?: "native" | "copy") {
 
 function ShareCard({ data }: { data: RewindData }) {
   const [shared, setShared] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
 
   useEffect(() => {
     trackRewind("generated");
   }, []);
 
-  async function share() {
-    const shareData = {
-      title: "EasyWay Wrap",
-      text: `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year · ${data.classesCount} ${data.classesLabel}. #EasyWayWrap`,
-    };
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share(shareData);
-        setShared(true);
-        trackRewind("shared", "native");
-        return;
-      } catch {
-        return;
-      }
-    }
+  const caption = `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year · ${data.classesCount} ${data.classesLabel}. #EasyWayWrap`;
+
+  /**
+   * The actual shareable file — fetched from /api/rewind/card-image (a real
+   * PNG, rendered server-side via next/og, same data as the card on screen).
+   * Text-only sharing was the whole reach problem before: nothing to attach.
+   */
+  async function fetchCardImage(): Promise<File | null> {
     try {
-      await navigator.clipboard.writeText(shareData.text);
+      const res = await fetch("/api/rewind/card-image");
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return new File([blob], "easyway-wrap.png", { type: "image/png" });
+    } catch {
+      return null;
+    }
+  }
+
+  async function shareImage() {
+    setImageBusy(true);
+    try {
+      const file = await fetchCardImage();
+      if (file && typeof navigator !== "undefined" && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: "EasyWay Wrap", text: caption });
+          setShared(true);
+          trackRewind("shared", "image");
+          return;
+        } catch {
+          return;
+        }
+      }
+      // No file-sharing support here (most desktop browsers) — fall back to
+      // a plain text share, same as before this existed.
+      if (typeof navigator !== "undefined" && navigator.share) {
+        try {
+          await navigator.share({ title: "EasyWay Wrap", text: caption });
+          setShared(true);
+          trackRewind("shared", "native");
+          return;
+        } catch {
+          return;
+        }
+      }
+      await navigator.clipboard.writeText(caption);
       setShared(true);
       trackRewind("shared", "copy");
-    } catch {
-      setShared(false);
+    } finally {
+      setImageBusy(false);
+    }
+  }
+
+  async function downloadImage() {
+    setImageBusy(true);
+    try {
+      const file = await fetchCardImage();
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "easyway-wrap.png";
+      a.click();
+      URL.revokeObjectURL(url);
+      setShared(true);
+      trackRewind("shared", "download");
+    } finally {
+      setImageBusy(false);
     }
   }
 
@@ -190,22 +237,29 @@ function ShareCard({ data }: { data: RewindData }) {
       <Eyebrow>Your card, ready to post</Eyebrow>
       <RewindPosterCard data={data} />
 
-      <div className="flex gap-2.5">
+      <div className="flex flex-wrap justify-center gap-2.5">
         <button
           type="button"
-          onClick={share}
-          className="rounded-xl px-4 py-2.5 text-sm font-bold text-black"
+          disabled={imageBusy}
+          onClick={shareImage}
+          className="rounded-xl px-4 py-2.5 text-sm font-bold text-black disabled:opacity-60"
           style={{ background: "var(--accent)" }}
         >
-          {shared ? "Shared!" : "Share to Status"}
+          {shared ? "Shared!" : imageBusy ? "Preparing…" : "Share image"}
+        </button>
+        <button
+          type="button"
+          disabled={imageBusy}
+          onClick={downloadImage}
+          className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+        >
+          Download image
         </button>
         <button
           type="button"
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(
-                `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year. #EasyWayWrap`,
-              );
+              await navigator.clipboard.writeText(caption);
               setShared(true);
               trackRewind("shared", "copy");
             } catch {
