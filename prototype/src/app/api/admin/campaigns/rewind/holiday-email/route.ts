@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getRewindData } from "@/lib/rewind";
 import { renderRewindHolidayEmail } from "@/lib/rewind-holiday-email";
 import { KIND, notify } from "@/lib/notify";
+import { avatarOrDefault, BACKGROUNDS } from "@/lib/avatar";
 
 /**
  * THE HOLIDAY REWIND CAMPAIGN — one real send, to everyone at once.
@@ -30,6 +31,14 @@ type Recipient = {
   email: string | null;
   role: "student" | "tutor";
   photoUrl: string | null;
+  /**
+   * The student's own chosen avatar colour (or their stable default, if they
+   * never picked one — every student has one of these, picked or not; see
+   * avatarOrDefault in src/lib/avatar.ts). Null for tutors, who don't have the
+   * avatar system at all. Used as a personalised accent ring around their
+   * photo/initial in the email, instead of a flat brand colour for everyone.
+   */
+  avatarColor: string | null;
   /** Opted out of behaviour tracking — gets the no-card fallback, never their real numbers. */
   optedOut: boolean;
 };
@@ -41,12 +50,16 @@ async function collectRecipients(tenantId: string | null): Promise<Recipient[]> 
       where: { user: tenantFilter },
       select: {
         admission: true,
+        avatar: true,
         user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } },
       },
     }),
     prisma.lecturer.findMany({
       where: { user: tenantFilter },
-      select: { user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } } },
+      select: {
+        photoUrl: true,
+        user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } },
+      },
     }),
   ]);
 
@@ -58,12 +71,14 @@ async function collectRecipients(tenantId: string | null): Promise<Recipient[]> 
         ? (s.admission as Record<string, unknown>)
         : null;
     const photoUrl = typeof admission?.photoUrl === "string" ? admission.photoUrl : null;
+    const avatarColor = BACKGROUNDS[avatarOrDefault(s.avatar, s.user.name ?? s.user.id).bg];
     people.push({
       userId: s.user.id,
       name: s.user.name,
       email: s.user.email,
       role: "student",
       photoUrl,
+      avatarColor,
       optedOut: Boolean(s.user.analyticsOptOutAt),
     });
   }
@@ -74,7 +89,8 @@ async function collectRecipients(tenantId: string | null): Promise<Recipient[]> 
       name: l.user.name,
       email: l.user.email,
       role: "tutor",
-      photoUrl: null,
+      photoUrl: l.photoUrl,
+      avatarColor: null,
       optedOut: Boolean(l.user.analyticsOptOutAt),
     });
   }
@@ -99,7 +115,12 @@ export async function GET() {
   let previewName: string | null = null;
   if (sample) {
     const data = await cardFor(sample);
-    previewHtml = renderRewindHolidayEmail({ recipientName: sample.name, data, photoUrl: sample.photoUrl });
+    previewHtml = renderRewindHolidayEmail({
+      recipientName: sample.name,
+      data,
+      photoUrl: sample.photoUrl,
+      avatarColor: sample.avatarColor,
+    });
     previewName = sample.name;
   }
 
@@ -118,7 +139,12 @@ export async function POST() {
     const data = await cardFor(person);
     cardByUserId.set(
       person.userId,
-      renderRewindHolidayEmail({ recipientName: person.name, data, photoUrl: person.photoUrl }),
+      renderRewindHolidayEmail({
+        recipientName: person.name,
+        data,
+        photoUrl: person.photoUrl,
+        avatarColor: person.avatarColor,
+      }),
     );
   }
 
@@ -126,7 +152,7 @@ export async function POST() {
     to: { userIds: people.map((p) => p.userId) },
     kind: KIND.rewindHoliday,
     severity: "success",
-    title: "Your EasyWay Rewind is ready",
+    title: "Your EasyWay Wrap is ready",
     message: "EasyWay is closed for the holidays — here's your year, wrapped up. Open it before term starts again.",
     link: "/rewind",
     email: true,

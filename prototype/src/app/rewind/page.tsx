@@ -42,7 +42,7 @@ export default function RewindPage() {
   if (error || !data) {
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-[#0b0b0c] px-6 text-center text-white">
-        <p className="text-lg font-bold">Your Rewind isn't ready yet</p>
+        <p className="text-lg font-bold">Your Wrap isn't ready yet</p>
         <p className="max-w-[32ch] text-sm text-white/60">
           Come back once you've had a few classes on record — there's nothing to look back on yet.
         </p>
