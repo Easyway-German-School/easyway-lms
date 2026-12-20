@@ -145,7 +145,7 @@ function buildSlides(): Slide[] {
 }
 
 /** Best-effort: the office finding out about a share a beat late is fine; a failed track() must never block the share itself. */
-function trackRewind(kind: "generated" | "shared", method?: "native" | "copy") {
+function trackRewind(kind: "generated" | "shared", method?: "native" | "copy" | "image" | "download") {
   void fetch("/api/rewind/track", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
