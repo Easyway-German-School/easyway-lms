@@ -154,12 +154,53 @@ function trackRewind(kind: "generated" | "shared", method?: "native" | "copy" | 
   }).catch(() => {});
 }
 
+const CONFETTI_COLORS = ["#D4AF37", "#7FD8DC", "#FF7A1A", "#7C5CFF", "#E8556D", "#ffffff"];
+
+/**
+ * A one-shot burst, not a loop — this is the "you made it" beat, not
+ * wallpaper. framer-motion is already a dependency everywhere else in this
+ * deck, so this is a handful of motion.div pieces, not a new package.
+ */
+function ConfettiBurst() {
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 28 }, (_, i) => ({
+        id: i,
+        x: Math.random() * 100,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        delay: Math.random() * 0.3,
+        duration: 1.6 + Math.random() * 0.9,
+        rotate: Math.random() * 360,
+        size: 6 + Math.random() * 6,
+      })),
+    [],
+  );
+
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {pieces.map((p) => (
+        <motion.div
+          key={p.id}
+          className="absolute top-0 rounded-sm"
+          style={{ left: `${p.x}%`, width: p.size, height: p.size * 0.4, background: p.color }}
+          initial={{ y: -20, opacity: 1, rotate: 0 }}
+          animate={{ y: "110vh", opacity: [1, 1, 0], rotate: p.rotate }}
+          transition={{ duration: p.duration, delay: p.delay, ease: "easeIn" }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function ShareCard({ data }: { data: RewindData }) {
   const [shared, setShared] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(true);
 
   useEffect(() => {
     trackRewind("generated");
+    const timer = setTimeout(() => setShowConfetti(false), 2600);
+    return () => clearTimeout(timer);
   }, []);
 
   const caption = `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year · ${data.classesCount} ${data.classesLabel}. #EasyWayWrap`;
@@ -233,7 +274,8 @@ function ShareCard({ data }: { data: RewindData }) {
   }
 
   return (
-    <div className="flex flex-col items-center gap-5">
+    <div className="relative flex flex-col items-center gap-5">
+      {showConfetti ? <ConfettiBurst /> : null}
       <Eyebrow>Your card, ready to post</Eyebrow>
       <RewindPosterCard data={data} />
 

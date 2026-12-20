@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { requireAuthSession } from "@/lib/auth";
 import { getRewindData } from "@/lib/rewind";
+import { mosaicDataUri } from "@/lib/rewind-mosaic";
 
 /**
  * THE ACTUAL SHAREABLE FILE — not a caption, a PNG.
@@ -36,7 +37,7 @@ const ARCHETYPE_GLYPH: Record<string, string> = {
   shield: "\u{1F6E1}",
 };
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await requireAuthSession();
   const userId = session?.user?.id;
   if (!userId) return new Response("Unauthorized", { status: 401 });
@@ -48,6 +49,12 @@ export async function GET() {
   const accent = role === "tutor" ? "#7FD8DC" : "#D4AF37";
   const ring = data.avatarColor ?? accent;
   const glyph = ARCHETYPE_GLYPH[data.archetype.icon] ?? "✨";
+  // Satori has no document to resolve a relative src against — every image
+  // source here needs the real origin, taken from the request that's
+  // actually hitting this route rather than an env var that might be stale.
+  const origin = new URL(request.url).origin;
+  const logoUrl = `${origin}/logo-mark.png`;
+  const beccaUrl = `${origin}/mascot/becca-celebrating-bust.png`;
 
   return new ImageResponse(
     (
@@ -62,11 +69,45 @@ export async function GET() {
           color: "#ffffff",
           fontFamily: "sans-serif",
           background: "linear-gradient(185deg,#1a1410,#0a0809 70%)",
+          position: "relative",
         }}
       >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={mosaicDataUri(accent)}
+          width={1080}
+          height={1920}
+          style={{ position: "absolute", top: 0, left: 0, width: "1080px", height: "1920px" }}
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={beccaUrl}
+          width={260}
+          height={260}
+          style={{
+            position: "absolute",
+            bottom: -30,
+            right: -40,
+            width: 260,
+            height: 260,
+            objectFit: "contain",
+            transform: "rotate(8deg)",
+          }}
+        />
+
         <div style={{ display: "flex", flexDirection: "row", justifyContent: "space-between", fontSize: 28 }}>
-          <div style={{ display: "flex", flexDirection: "row", alignItems: "center" }}>
-            <div style={{ width: 14, height: 14, borderRadius: 7, background: accent, marginRight: 12 }} />
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              background: "rgba(0,0,0,0.4)",
+              borderRadius: 999,
+              padding: "10px 22px 10px 10px",
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={logoUrl} width={36} height={36} style={{ borderRadius: 18, marginRight: 16 }} />
             <span style={{ fontWeight: 700, letterSpacing: 4, textTransform: "uppercase" }}>EasyWay</span>
           </div>
           <span style={{ fontWeight: 700 }}>{data.year}</span>
