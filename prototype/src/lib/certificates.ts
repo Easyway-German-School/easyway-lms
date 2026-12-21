@@ -7,6 +7,8 @@ import { receivedPaymentFilter, requiredDepositFor, tuitionFeeFor } from "@/lib/
 import { buildLedger, ledgerIsPopulated } from "@/lib/finance/ledger";
 import { resolveBatchWindow } from "@/lib/batch";
 import { KIND, notify } from "@/lib/notify";
+import { runUnscoped } from "@/lib/tenant/context";
+import { Prisma } from "@prisma/client";
 
 /**
  * Certificates.
@@ -145,13 +147,27 @@ function makeVerifyCode(): string {
   return code;
 }
 
-/** EW/CERT/2026/A1/0007 — sequential within year and level. */
+/**
+ * EW/CERT/2026/A1/0007 — sequential within year and level.
+ *
+ * `serial` is a GLOBALLY unique column (schema.prisma), shared across every
+ * tenant and even the pre-tenant legacy rows (tenantId null) — there is no
+ * per-tenant partition of the serial space, because the printed number has to
+ * mean something to a human reading it, not to our row count. Counting
+ * through the ordinary tenant-scoped client therefore undercounts: a tenant
+ * with 30 of its own certificates but 99 older untenanted ones sharing the
+ * same "EW" prefix always computes "0031" and collides with a serial some
+ * other row already holds — which fails on every single call forever, not
+ * just once, because the count never changes. The count has to run unscoped
+ * to see the whole space the uniqueness constraint actually spans.
+ */
 async function makeSerial(level: string, now: Date): Promise<string> {
   const year = now.getFullYear();
   const prefix = `EW/CERT/${year}/${level.toUpperCase()}/`;
-  const issuedThisYear = await prisma.certificate.count({
-    where: { level: level.toUpperCase(), serial: { startsWith: prefix } },
-  });
+  const issuedThisYear = await runUnscoped(
+    "certificate serials are numbered against a globally-unique column, not a per-tenant one",
+    () => prisma.certificate.count({ where: { level: level.toUpperCase(), serial: { startsWith: prefix } } }),
+  );
   return `${prefix}${String(issuedThisYear + 1).padStart(4, "0")}`;
 }
 
@@ -253,33 +269,53 @@ export async function issueCertificateForStudent(
   const passed = hasPassed(averageScore);
   const award = awardFor(averageScore);
 
-  const certificate = await prisma.certificate.create({
-    data: {
-      studentId: student.id,
-      kind: passed ? "achievement" : "completion",
-      level,
-      award,
-      serial: await makeSerial(level, now),
-      verifyCode: makeVerifyCode(),
-      averageScore,
-      passed,
-      studentName: student.user?.name ?? "Student",
-      studentCode: student.studentCode,
-      branchName: student.branch?.name ?? null,
-      tutorName: student.tutor?.user?.name ?? null,
-      batch,
-      outstandingAtIssue: ledgerIsPopulated(ledger)
-        ? ledger.lifetimeOutstanding
-        : Math.max(0, tuitionFeeFor(feeLookup) - totalPaid),
-      // Snapshotted like every other field here: a student who repeats the
-      // level or moves batch must not change the dates on a document already
-      // printed and in somebody's hand.
-      courseStart: courseWindow(batch, now, student.createdAt, student.sessionSlot).start,
-      courseEnd: courseWindow(batch, now, student.createdAt, student.sessionSlot).end,
-      issuedAt: now,
-    },
-    select: { id: true },
-  });
+  const outstandingAtIssue = ledgerIsPopulated(ledger)
+    ? ledger.lifetimeOutstanding
+    : Math.max(0, tuitionFeeFor(feeLookup) - totalPaid);
+  const { start: courseStart, end: courseEnd } = courseWindow(batch, now, student.createdAt, student.sessionSlot);
+
+  // The serial count above is read-then-write against a column two concurrent
+  // issuances (this student's own double-click, the nightly job and a live
+  // page load landing in the same instant) can both read before either
+  // writes. Rather than lock the whole table over what is a rare race, retry
+  // with a freshly recounted serial on the one error that race produces.
+  let certificate: { id: string };
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      certificate = await prisma.certificate.create({
+        data: {
+          studentId: student.id,
+          kind: passed ? "achievement" : "completion",
+          level,
+          award,
+          serial: await makeSerial(level, now),
+          verifyCode: makeVerifyCode(),
+          averageScore,
+          passed,
+          studentName: student.user?.name ?? "Student",
+          studentCode: student.studentCode,
+          branchName: student.branch?.name ?? null,
+          tutorName: student.tutor?.user?.name ?? null,
+          batch,
+          outstandingAtIssue,
+          // Snapshotted like every other field here: a student who repeats the
+          // level or moves batch must not change the dates on a document already
+          // printed and in somebody's hand.
+          courseStart,
+          courseEnd,
+          issuedAt: now,
+        },
+        select: { id: true },
+      });
+      break;
+    } catch (error) {
+      const isSerialCollision =
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002" &&
+        (error.meta?.target as string[] | undefined)?.includes("serial");
+      if (!isSerialCollision || attempt >= 5) throw error;
+    }
+  }
 
   // Every issuance path (a student's own first visit to /certificates, the
   // nightly-equivalent cron, admin's bulk issue) runs through here, so this is
