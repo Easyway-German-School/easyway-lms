@@ -70,6 +70,7 @@ const MONEY_MATH_ALLOWLIST = {
   "src/app/dashboard/page.tsx": "client component displaying fields already computed server-side by /api/student/access — a type shape, not a computation",
   "src/app/api/paystack/initialize/route.ts": "the checkout route itself — already reconciles through the real per-level ledger (loadStudentLedger) for the case that matters (advancing a level); the raw sum is only ever the same-level starting point. Deliberately not touched here — this is live payment-processing code and any change to it needs someone with full checkout context, not a drive-by edit",
   "src/app/api/admin/students/[id]/dossier/route.ts": "the returning-student deposit label is a level-scoped report, not authorization; the actual class lock uses access.depositCleared from the canonical access helper",
+  "src/app/api/student/route.ts": "the dashboard-summary catch block's raw paid-vs-deposit/fee comparison only runs once getStudentAccess() has already thrown; it fills in the student's own profile/payment display after that failure, never gates anything, and never overrides a real access verdict the canonical gate produced",
 };
 
 const CALL_PATTERN = /\bderiveStudentAccess\s*\(/;
