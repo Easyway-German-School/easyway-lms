@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { requireAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { REGISTRATION_FEE, requiredDepositFor, tuitionFeeFor, isReceivedPayment, isRegistrationFeePayment } from "@/lib/payment";
@@ -31,13 +32,19 @@ const STUDENT_INCLUDE = {
 } as const;
 
 export async function GET() {
-  try {
-    const session = await requireAuthSession();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  const session = await requireAuthSession();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-    let student = await prisma.student.findUnique({
+  // Fetching (or lazily creating) the Student row gets its own try/catch,
+  // separate from the enrichment below: a failure here means there is no real
+  // record to fall back to, so the hardcoded placeholder is the honest answer.
+  // A failure further down, once a real record is already in hand, is a
+  // different situation entirely — see the note on the outer catch below.
+  let student: Prisma.StudentGetPayload<{ include: typeof STUDENT_INCLUDE }> | null = null;
+  try {
+    student = await prisma.student.findUnique({
       where: { userId: session.user.id as string },
       include: STUDENT_INCLUDE,
     });
@@ -75,11 +82,16 @@ export async function GET() {
         include: STUDENT_INCLUDE,
       });
     }
+  } catch (error) {
+    console.error("Student profile lookup/create failed:", error);
+    return NextResponse.json({ error: "Unable to load student profile" }, { status: 500 });
+  }
 
-    if (!student) {
-      return NextResponse.json({ error: "Unable to load student profile" }, { status: 500 });
-    }
+  if (!student) {
+    return NextResponse.json({ error: "Unable to load student profile" }, { status: 500 });
+  }
 
+  try {
     // Stuck links (inactive Adenike still on the file) used to survive until
     // an admin opened Tutors. Repair here so the dashboard and live join see
     // the active tutor immediately.
@@ -87,29 +99,35 @@ export async function GET() {
       console.error("Student tutor repair failed", error);
       return { moved: 0, unlinked: 0 };
     });
+    // A separate `const` from here on, never reassigned, so a reader (and the
+    // type checker) doesn't have to track whether the repair above changed it
+    // — and so the outer `student` stays the guaranteed-non-null record the
+    // catch block below falls back to.
+    let current = student;
     if (repaired.moved > 0 || repaired.unlinked > 0) {
-      student = await prisma.student.findUnique({
+      const refetched = await prisma.student.findUnique({
         where: { id: student.id },
         include: STUDENT_INCLUDE,
       });
-      if (!student) {
+      if (!refetched) {
         return NextResponse.json({ error: "Unable to load student profile" }, { status: 500 });
       }
+      current = refetched;
     }
 
-    const nextPrivateClass = student.classType === "private"
+    const nextPrivateClass = current.classType === "private"
       ? await prisma.privateClass.findFirst({
-          where: { studentId: student.id, status: { in: ["scheduled", "postponed"] }, scheduledAt: { gte: new Date() } },
+          where: { studentId: current.id, status: { in: ["scheduled", "postponed"] }, scheduledAt: { gte: new Date() } },
           orderBy: { scheduledAt: "asc" },
           select: { scheduledAt: true, topic: true },
         })
       : null;
     const nextLive = nextPrivateClass
       ? `${nextPrivateClass.scheduledAt.toLocaleString()}${nextPrivateClass.topic ? ` · ${nextPrivateClass.topic}` : ""}`
-      : student.nextLive;
+      : current.nextLive;
 
     const grades = await prisma.grade.findMany({
-      where: { studentId: student.id },
+      where: { studentId: current.id },
       orderBy: { createdAt: "desc" },
       take: 8,
     });
@@ -118,7 +136,7 @@ export async function GET() {
     // show only the primary, so a student the office had put with two tutors
     // saw one — and a hybrid student never saw their online tutor at all.
     const coTutorRows = await prisma.studentCoTutor.findMany({
-      where: { studentId: student.id },
+      where: { studentId: current.id },
       orderBy: { createdAt: "asc" },
       select: {
         role: true,
@@ -129,19 +147,19 @@ export async function GET() {
       .filter(
         (row) =>
           row.lecturer &&
-          row.lecturer.id !== student.tutor?.id &&
+          row.lecturer.id !== current.tutor?.id &&
           (row.lecturer.status === "active" ||
             row.lecturer.status === "probation" ||
             row.lecturer.status === "on_leave"),
       )
       .map((row) => ({ id: row.lecturer.id, name: row.lecturer.user?.name ?? null, role: row.role }));
 
-    const feeLookup = { level: student.level, branch: student.branch?.name ?? null, classType: student.classType, pathway: student.pathway };
-    const access = await getStudentAccess(student.id);
+    const feeLookup = { level: current.level, branch: current.branch?.name ?? null, classType: current.classType, pathway: current.pathway };
+    const access = await getStudentAccess(current.id);
     const tuitionFee = access?.tuitionFee ?? tuitionFeeFor(feeLookup);
     const registrationFee = REGISTRATION_FEE;
     const requiredDeposit = access?.requiredDeposit ?? requiredDepositFor(feeLookup);
-    const totalPaid = access?.totalPaid ?? student.payments
+    const totalPaid = access?.totalPaid ?? current.payments
       .filter((payment) => isReceivedPayment(payment.status) && !isRegistrationFeePayment(payment.description))
       .reduce((sum, payment) => sum + payment.amount, 0);
     const registrationPaid = true;
@@ -158,36 +176,36 @@ export async function GET() {
     }));
 
     const primaryActive =
-      student.tutor &&
-      (student.tutor.status === "active" ||
-        student.tutor.status === "probation" ||
-        student.tutor.status === "on_leave");
+      current.tutor &&
+      (current.tutor.status === "active" ||
+        current.tutor.status === "probation" ||
+        current.tutor.status === "on_leave");
 
     return NextResponse.json({
-      name: student.user?.name || "Learner",
-      studentCode: student.studentCode,
-      level: student.level,
-      branchName: student.branch?.name ?? null,
-      classType: student.classType,
-      deliveryMode: student.deliveryMode,
+      name: current.user?.name || "Learner",
+      studentCode: current.studentCode,
+      level: current.level,
+      branchName: current.branch?.name ?? null,
+      classType: current.classType,
+      deliveryMode: current.deliveryMode,
       // Never show an inactive tutor on the dashboard — that is how students
       // kept reading "Frau Adenike" after she left and could not find class.
-      tutorId: primaryActive ? student.tutor?.id ?? null : null,
-      tutorName: primaryActive ? student.tutor?.user?.name ?? null : null,
-      tutorPhotoUrl: primaryActive ? student.tutor?.photoUrl ?? null : null,
-      tutorSpecialization: primaryActive ? student.tutor?.specialization ?? null : null,
-      tutorBio: primaryActive ? student.tutor?.bio ?? null : null,
+      tutorId: primaryActive ? current.tutor?.id ?? null : null,
+      tutorName: primaryActive ? current.tutor?.user?.name ?? null : null,
+      tutorPhotoUrl: primaryActive ? current.tutor?.photoUrl ?? null : null,
+      tutorSpecialization: primaryActive ? current.tutor?.specialization ?? null : null,
+      tutorBio: primaryActive ? current.tutor?.bio ?? null : null,
       coTutors,
-      pathway: student.pathway,
-      germanyGoal: student.germanyGoal,
-      germanyGoalNote: student.germanyGoalNote,
+      pathway: current.pathway,
+      germanyGoal: current.germanyGoal,
+      germanyGoalNote: current.germanyGoalNote,
       nextLive,
-      examReadiness: student.examReadiness,
+      examReadiness: current.examReadiness,
       averageGrade,
       gradeCount,
       recentGrades,
-      activePrograms: student.enrollments.map((enrollment) => enrollment.pathway.name),
-      outcome: student.outcome,
+      activePrograms: current.enrollments.map((enrollment) => enrollment.pathway.name),
+      outcome: current.outcome,
       paymentSummary: {
         totalPaid,
         currentLevelPaid: access?.currentLevelPaid ?? totalPaid,
@@ -204,34 +222,56 @@ export async function GET() {
       },
     });
   } catch (error) {
-    console.error("Student profile API fallback triggered:", error);
+    // A REAL student record is already in hand at this point — the lookup
+    // above succeeded. What failed is one of the enrichment calls (grades,
+    // co-tutors, the access/ledger computation). The old fallback here threw
+    // all of that away and answered with a hardcoded "A1, Learner, fullPaid:
+    // false" regardless of who was asking — which means a student who had
+    // paid in full, on any level, saw their own dashboard call them "Learner"
+    // and tell them they had not paid. That is indistinguishable, from the
+    // student's side, from the payment never having been recorded at all —
+    // exactly the shape of several "I've paid but it's not reflecting"
+    // tickets. Answer from the student's own payments instead: no ledger, no
+    // access-gate nuance (that is what broke), but true numbers and their
+    // real name and level.
+    console.error("Student profile enrichment failed, answering from the bare record:", student.id, error);
+    const feeLookup = { level: student.level, branch: student.branch?.name ?? null, classType: student.classType, pathway: student.pathway };
+    const tuitionFee = tuitionFeeFor(feeLookup);
+    const requiredDeposit = requiredDepositFor(feeLookup);
+    const totalPaid = student.payments
+      .filter((payment) => isReceivedPayment(payment.status) && !isRegistrationFeePayment(payment.description))
+      .reduce((sum, payment) => sum + payment.amount, 0);
+    const depositPaid = totalPaid >= requiredDeposit;
+    const fullPaid = totalPaid >= tuitionFee;
+    const feeProgressPercent = tuitionFee > 0 ? Math.min(100, Math.round((totalPaid / tuitionFee) * 100)) : 0;
     return NextResponse.json({
-      name: "Learner",
-      level: "A1",
-      pathway: "Language training",
-      nextLive: "No live session scheduled",
-      examReadiness: 0,
+      name: student.user?.name || "Learner",
+      studentCode: student.studentCode,
+      level: student.level,
+      branchName: student.branch?.name ?? null,
+      classType: student.classType,
+      deliveryMode: student.deliveryMode,
+      pathway: student.pathway,
+      nextLive: student.nextLive,
+      examReadiness: student.examReadiness,
       averageGrade: null,
       gradeCount: 0,
       recentGrades: [],
       activePrograms: [],
-      outcome: "C1 readiness + German work placement support",
-      branchName: null,
+      outcome: student.outcome,
       paymentSummary: {
-        totalPaid: 0,
-        currentLevelPaid: 0,
-        lifetimeOutstanding: 0,
-        feeProgressPercent: 0,
+        totalPaid,
+        currentLevelPaid: totalPaid,
+        lifetimeOutstanding: Math.max(0, tuitionFee - totalPaid),
+        feeProgressPercent,
         registrationFee: REGISTRATION_FEE,
-        // No branch on this path, so the standard-tier A1 price is the honest
-        // placeholder rather than a number invented here.
-        requiredDeposit: requiredDepositFor({ level: "A1", branch: null }),
-        tuitionFee: tuitionFeeFor({ level: "A1", branch: null }),
+        requiredDeposit,
+        tuitionFee,
         registrationPaid: true,
-        depositPaid: false,
-        fullPaid: false,
-        accessLevel: "registered",
-        paymentProgressPercent: 0,
+        depositPaid,
+        fullPaid,
+        accessLevel: fullPaid ? "full" : depositPaid ? "partial" : "registered",
+        paymentProgressPercent: feeProgressPercent,
       },
     });
   }
