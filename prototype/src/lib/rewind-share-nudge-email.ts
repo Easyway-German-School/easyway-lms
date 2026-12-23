@@ -51,7 +51,13 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
 }
 
-type HeadlineStat = { kicker: string; big: string; sub: string };
+type HeadlineStat = {
+  kicker: string;
+  big: string;
+  sub: string;
+  /** Nothing real to post yet — body copy and the CTA both need to say something different. */
+  freshStart?: boolean;
+};
 
 /**
  * The one number this email leads with. A genuinely good percentile (top
@@ -60,9 +66,22 @@ type HeadlineStat = { kicker: string; big: string; sub: string };
  * Below that, a streak reads as effort, which flatters without needing the
  * data to be exceptional. Raw class/hour counts are the fallback for anyone
  * too new to have either — honest, still worth a sentence, never invented.
+ *
+ * Zero classes is checked first, before percentTop — a cohort percentile for
+ * someone with no engagement at all is not a small number, it is a real one
+ * at the wrong end of the scale, and this design only ever leads with a
+ * number worth being proud of.
  */
 function pickHeadlineStat(data: RewindData): HeadlineStat {
   const cohort = data.percentScope || (data.role === "tutor" ? "EasyWay tutors" : "your level");
+  if (data.classesCount === 0) {
+    return {
+      kicker: "Your EasyWay story",
+      big: "STARTS NOW",
+      sub: "you're already in — the rest of the year is still unwritten. First class, first number, first card.",
+      freshStart: true,
+    };
+  }
   if (data.percentTop !== null && data.percentTop <= 50) {
     return {
       kicker: data.role === "tutor" ? "Your standing" : "Your standing this year",
@@ -96,8 +115,18 @@ export function renderRewindShareNudgeEmail({
   const p = pick(data.role);
   const first = firstName(recipientName ?? data.name);
   const stat = pickHeadlineStat(data);
-  const link = absolute("/rewind?share=1", baseUrl);
+  // A fresh start has no card to share yet — the link goes to the plain
+  // page (which has its own honest "still being written" state), not
+  // straight to a share screen with nothing real on it.
+  const link = absolute(stat.freshStart ? "/rewind" : "/rewind?share=1", baseUrl);
   const logo = absolute("/logo-mark.png", baseUrl);
+  const bodyCopy = stat.freshStart
+    ? `Everyone else's Wrap is built from classes already taken — yours starts the moment you take your first one. Open it now and you'll be one of the first to see what it looks like once the numbers start adding up.`
+    : `Your real ${data.year} EasyWay Wrap card is still sitting there, made, nobody's seen it but you — and a few dozen people have already put theirs on their own status this week. Yours takes one tap, not the whole year again.`;
+  const ctaLabel = stat.freshStart ? "See your Wrap" : "Put it on your story";
+  const microcopy = stat.freshStart
+    ? "No stats yet, no pressure — just a look at what's waiting for you."
+    : "One tap takes you straight to your card, ready to share or download — no replay, no quiz.";
 
   const content = `
 <tr><td style="background:${p.bg};padding:34px 24px 30px;">
@@ -114,20 +143,19 @@ export function renderRewindShareNudgeEmail({
 </td></tr>
 <tr><td style="padding:26px 24px 30px;font-family:${B.font};background:${B.paper};">
   <p style="margin:0;font-size:14px;line-height:1.65;color:${B.muted};">
-    Your real ${data.year} EasyWay Wrap card is still sitting there, made, nobody's seen it but you — and a few dozen
-    people have already put theirs on their own status this week. Yours takes one tap, not the whole year again.
+    ${bodyCopy}
   </p>
   <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px auto 4px;">
     <tr><td style="border-radius:999px;background:${INK};">
-      <a href="${link}" style="display:inline-block;padding:15px 34px;font:800 14px/1 ${B.font};color:#ffffff;text-decoration:none;letter-spacing:.02em;">Put it on your story &rarr;</a>
+      <a href="${link}" style="display:inline-block;padding:15px 34px;font:800 14px/1 ${B.font};color:#ffffff;text-decoration:none;letter-spacing:.02em;">${escapeHtml(ctaLabel)} &rarr;</a>
     </td></tr>
   </table>
   <p style="margin:18px 0 0;font-size:12px;line-height:1.6;color:${B.muted};text-align:center;">
-    One tap takes you straight to your card, ready to share or download — no replay, no quiz.
+    ${microcopy}
   </p>
 </td></tr>`;
 
-  const subject = `${first}, your Wrap is still unposted`;
+  const subject = stat.freshStart ? `${first}, your EasyWay Wrap starts now` : `${first}, your Wrap is still unposted`;
   const html = emailShell({
     title: subject,
     senderName: "EasyWay German Language School",

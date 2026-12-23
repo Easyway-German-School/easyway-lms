@@ -79,6 +79,17 @@ export async function rewindCardFor(person: RewindCampaignRecipient): Promise<Re
   return data && data.classesCount > 0 ? data : null;
 }
 
+/**
+ * The raw card, zero classes and all — for a caller with its own honest
+ * fallback for "nothing to brag about yet" rather than the holiday email's
+ * blanket exclusion. Still respects opt-out: that is a privacy decision, not
+ * a stats-quality one, and applies regardless of which caller is asking.
+ */
+export async function rewindDataForCampaign(person: RewindCampaignRecipient): Promise<RewindData | null> {
+  if (person.optedOut) return null;
+  return getRewindData(person.userId, person.role);
+}
+
 /** Every userId who has ever pressed Share or Copy/Download on their own card, tenant-scoped. */
 export async function userIdsWhoHaveShared(tenantId: string | null): Promise<Set<string>> {
   const rows = await prisma.rewindEvent.findMany({

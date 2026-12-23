@@ -5,7 +5,7 @@ import { renderRewindShareNudgeEmail } from "@/lib/rewind-share-nudge-email";
 import {
   collectRewindCampaignRecipients,
   parseRewindCampaignScope,
-  rewindCardFor,
+  rewindDataForCampaign,
   userIdsWhoHaveShared,
   type RewindCampaignRecipient,
   type RewindCampaignScope,
@@ -21,9 +21,13 @@ import { KIND, notify } from "@/lib/notify";
  * actual design reasoning. This route's whole job is the audience: resending
  * the holiday email to someone who already shared would be noise at best and
  * an odd "didn't you already do this?" at worst, so anyone with a "shared"
- * RewindEvent is excluded outright, same as a no-card person is excluded
- * below — a flattering stat is the entire mechanism, and there is nothing
- * honest to say to someone who has none.
+ * RewindEvent is excluded outright.
+ *
+ * Unlike the holiday route, a zero-class person is NOT excluded — the first
+ * version of this campaign skipped them (nothing to brag about), which
+ * quietly dropped most of the audience. rewind-share-nudge-email.ts's own
+ * fallback headline handles that honestly instead, so the only people this
+ * route actually skips are opted-out accounts.
  *
  * Same scope/dedupeKey/preview shape as the holiday route on purpose — the
  * office already knows how that panel works, and the two sends should not
@@ -44,7 +48,7 @@ async function withCards<T extends RewindCampaignRecipient>(people: T[]) {
     const batch = people.slice(offset, offset + SEND_CHUNK);
     const built = await Promise.all(
       batch.map(async (person) => {
-        const data = await rewindCardFor(person);
+        const data = await rewindDataForCampaign(person);
         if (!data) return null;
         const { subject, html } = renderRewindShareNudgeEmail({ recipientName: person.name, data });
         return { person, subject, html };
@@ -69,17 +73,33 @@ export async function GET(request: Request) {
   ]);
   const notYetShared = everyone.filter((p) => !p.optedOut && !shared.has(p.userId));
 
-  // The preview has to be someone with an actual card, same reason the send
-  // itself skips anyone cardless — a preview with no stat to show would lie
-  // about what this campaign is.
+  // Prefer a real stat for the preview — it's the more representative case,
+  // and the office should see the flattering version by default. Falls back
+  // to whoever's first (fresh-start copy and all) if nobody in the first
+  // batch scanned has a real one — capped so a preview load never has to
+  // run getRewindData across the whole (1000+-person) audience.
+  const PREVIEW_SCAN_LIMIT = 40;
   let previewHtml: string | null = null;
   let previewName: string | null = null;
-  for (const candidate of notYetShared) {
-    const data = await rewindCardFor(candidate);
+  let fallbackHtml: string | null = null;
+  let fallbackName: string | null = null;
+  for (const candidate of notYetShared.slice(0, PREVIEW_SCAN_LIMIT)) {
+    const data = await rewindDataForCampaign(candidate);
     if (!data) continue;
-    previewHtml = renderRewindShareNudgeEmail({ recipientName: candidate.name, data }).html;
-    previewName = candidate.name;
-    break;
+    const rendered = renderRewindShareNudgeEmail({ recipientName: candidate.name, data }).html;
+    if (data.classesCount > 0) {
+      previewHtml = rendered;
+      previewName = candidate.name;
+      break;
+    }
+    if (!fallbackHtml) {
+      fallbackHtml = rendered;
+      fallbackName = candidate.name;
+    }
+  }
+  if (!previewHtml) {
+    previewHtml = fallbackHtml;
+    previewName = fallbackName;
   }
 
   return NextResponse.json({
@@ -107,9 +127,10 @@ export async function POST(request: Request) {
   const notYetShared = everyone.filter((p) => !p.optedOut && !shared.has(p.userId));
   if (notYetShared.length === 0) return NextResponse.json({ queued: 0, skipped: 0 });
 
-  // Only people a real, flattering card could be built for actually get
-  // queued — the subject line itself needs that stat, so there is no
-  // sensible fallback send for anyone it couldn't be built for.
+  // Everyone not opted out gets built now, zero classes included — the
+  // email itself picks the fresh-start copy for anyone with nothing to brag
+  // about yet (see pickHeadlineStat in rewind-share-nudge-email.ts). Only an
+  // opted-out person, or a genuinely missing record, comes back empty here.
   const withCard = await withCards(notYetShared);
   if (withCard.length === 0) return NextResponse.json({ queued: 0, skipped: notYetShared.length });
 
@@ -120,9 +141,13 @@ export async function POST(request: Request) {
     to: { userIds: withCard.map((row) => row.person.userId) },
     kind: KIND.rewindShareNudge,
     severity: "success",
-    title: "Your EasyWay Wrap is still unposted",
-    message: "A real, flattering stat from your year — one tap to put your card on your own status.",
-    link: "/rewind?share=1",
+    // The bell and push share one line across the whole batch (no per-
+    // recipient hook for those channels, unlike email's subject/body) — kept
+    // deliberately generic so it reads true whether this person has a card
+    // ready to post or is only just getting started.
+    title: "Your EasyWay Wrap is waiting",
+    message: "See where you stand this year — open your Wrap now.",
+    link: "/rewind",
     email: true,
     push: true,
     dedupeKey: dedupeKeyFor(scope),
