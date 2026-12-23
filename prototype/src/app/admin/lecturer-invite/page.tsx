@@ -17,6 +17,7 @@ import {
   assignmentBatches,
   type LecturerAssignment,
 } from "@/lib/lecturer-assignment";
+import { SET_CAPACITIES } from "@/lib/batch-splitting";
 import {
   EMPLOYMENT_TYPE_LABELS,
   EMPLOYMENT_TYPES,
@@ -197,7 +198,7 @@ function assignmentSignature(value: LecturerAssignment): string {
     batches: sorted(value.batches),
     pathways: sorted(value.pathways),
     groups: value.groups
-      .map((group) => `${group.branchId}|${group.level}|${group.sessionSlot}|${group.batch ?? ""}`.toLowerCase())
+      .map((group) => `${group.branchId}|${group.level}|${group.sessionSlot}|${group.batch ?? ""}|${group.set ?? ""}`.toLowerCase())
       .sort(),
   });
 }
@@ -220,6 +221,9 @@ function AssignmentFields({
   // "" means this level/sitting runs for every intake — the same as leaving the
   // standalone batch picker below untouched.
   const [groupBatch, setGroupBatch] = useState("");
+  // "" means this level/sitting takes any set of a split cohort (or the whole
+  // thing, when it is not split at all) — see lib/batch-splitting.ts.
+  const [groupSet, setGroupSet] = useState("");
 
   function addGroup() {
     if (
@@ -229,13 +233,18 @@ function AssignmentFields({
           group.branchId === groupBranch &&
           group.level === groupLevel &&
           group.sessionSlot === groupSlot &&
-          (group.batch ?? "") === groupBatch,
+          (group.batch ?? "") === groupBatch &&
+          (group.set ?? "") === groupSet,
       )
     )
       return;
-    const nextGroup = groupBatch
-      ? { branchId: groupBranch, level: groupLevel, sessionSlot: groupSlot, batch: groupBatch }
-      : { branchId: groupBranch, level: groupLevel, sessionSlot: groupSlot };
+    const nextGroup = {
+      branchId: groupBranch,
+      level: groupLevel,
+      sessionSlot: groupSlot,
+      ...(groupBatch ? { batch: groupBatch } : {}),
+      ...(groupSet ? { set: groupSet } : {}),
+    };
     onChange({
       ...value,
       groups: [...value.groups, nextGroup],
@@ -261,15 +270,16 @@ function AssignmentFields({
 
       <div className="rounded-2xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-4">
         <p className="text-sm font-bold text-[var(--foreground)]">Teaching groups</p>
-        <p className="mt-1 text-xs text-[var(--muted)]">Pair each level with its own sitting, and — if it matters — the one intake month it runs for. A tutor can teach the September A1 morning class and the August B2 afternoon class without August touching the A1 group. Leave the month on <em>Any</em> for a level/sitting that runs every intake.</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_0.7fr_0.9fr_0.9fr_auto]">
+        <p className="mt-1 text-xs text-[var(--muted)]">Pair each level with its own sitting, and — if it matters — the one intake month it runs for. A tutor can teach the September A1 morning class and the August B2 afternoon class without August touching the A1 group. Leave the month on <em>Any</em> for a level/sitting that runs every intake. If a cohort is split (see Settings → Batch splitting), pin this group to the set this tutor actually teaches — otherwise two tutors covering the same split class read as a conflict and neither gets auto-assigned.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_0.7fr_0.9fr_0.9fr_0.7fr_auto]">
           <select value={groupBranch} onChange={(event) => setGroupBranch(event.target.value)} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm"><option value="">Choose branch</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select>
           <select value={groupLevel} onChange={(event) => setGroupLevel(event.target.value)} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm">{COURSE_LEVELS.map((level) => <option key={level}>{level}</option>)}</select>
           <select value={groupSlot} onChange={(event) => setGroupSlot(event.target.value)} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm">{SESSION_SLOTS.map((slot) => <option key={slot} value={slot}>{slot.charAt(0).toUpperCase() + slot.slice(1)}</option>)}</select>
           <select value={groupBatch} onChange={(event) => setGroupBatch(event.target.value)} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm"><option value="">Every batch</option>{BATCHES.map((batch) => <option key={batch} value={batch}>{batch.slice(0, 3)}</option>)}</select>
+          <select value={groupSet} onChange={(event) => setGroupSet(event.target.value)} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm"><option value="">Any set</option>{SET_CAPACITIES.map((tier) => <option key={tier.set} value={tier.set}>Set {tier.set}</option>)}</select>
           <button type="button" onClick={addGroup} className="rounded-xl bg-[var(--accent-strong)] px-4 py-2 text-sm font-bold text-white">Add</button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">{value.groups.map((group) => <button key={`${group.branchId}-${group.level}-${group.sessionSlot}-${group.batch ?? "any"}`} type="button" onClick={() => onChange(pruneGroup(value, group))} className="rounded-full border border-[var(--accent)]/40 bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)]">{branches.find((branch) => branch.id === group.branchId)?.name ?? "Branch"} · {group.level} · {group.sessionSlot}{group.batch ? ` · ${group.batch}` : ""} ×</button>)}</div>
+        <div className="mt-3 flex flex-wrap gap-2">{value.groups.map((group) => <button key={`${group.branchId}-${group.level}-${group.sessionSlot}-${group.batch ?? "any"}-${group.set ?? "any"}`} type="button" onClick={() => onChange(pruneGroup(value, group))} className="rounded-full border border-[var(--accent)]/40 bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)]">{branches.find((branch) => branch.id === group.branchId)?.name ?? "Branch"} · {group.level} · {group.sessionSlot}{group.batch ? ` · ${group.batch}` : ""}{group.set ? ` · Set ${group.set}` : ""} ×</button>)}</div>
       </div>
 
       <AssignmentPicker

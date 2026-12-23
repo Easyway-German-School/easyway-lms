@@ -36,6 +36,7 @@ import { isOnlineBranch } from "@/lib/online-branch";
 import { MONTH_NAMES, monthNameToIndex, nearestBatchYear, resolveBatchWindow, yearFromBatchLabel } from "@/lib/batch";
 import { coversClassType, type LecturerAssignment } from "@/lib/lecturer-assignment";
 import { HYBRID_SESSION_SLOTS } from "@/lib/hybrid-combo";
+import { SET_CAPACITIES } from "@/lib/batch-splitting";
 import SchedulePreview from "@/components/admin/SchedulePreview";
 import LevelHistoryManager from "@/components/admin/LevelHistoryManager";
 
@@ -79,6 +80,7 @@ type Dossier = {
     sessionSlot: string;
     classType: string;
     deliveryMode: string;
+    signupSet: string | null;
     pathway: string;
     outcome: string;
     examReadiness: number;
@@ -446,6 +448,68 @@ function TutorField({
           This tutor is {current.status.replace("_", " ")}.
         </p>
       ) : null}
+      {problem ? <p className="mt-1 text-[11px] font-semibold text-red-600">{problem}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Which set (A, B, ...) of a SPLIT cohort this student sits in — see
+ * lib/batch-splitting.ts. Purely an office/tutor distinction (the student
+ * never sees it); hand-editable here for a mid-term move between sets, or to
+ * set one by hand for a student who signed up before the cohort was split.
+ * Saves immediately, same pattern as TutorField above.
+ */
+function SignupSetField({
+  studentId,
+  current,
+  onChanged,
+}: {
+  studentId: string;
+  current: string | null;
+  onChanged: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  async function change(set: string) {
+    setSaving(true);
+    setProblem("");
+    try {
+      const response = await fetch("/api/admin/students", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId, signupSet: set || null }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.error || "Could not change this student's set");
+      }
+      onChanged();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not change this student's set");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="min-w-0">
+      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--muted)]">Set (split cohort)</p>
+      <select
+        aria-label="Set"
+        value={current ?? ""}
+        disabled={saving}
+        onChange={(event) => change(event.target.value)}
+        className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-sm font-semibold text-[var(--foreground)]"
+      >
+        <option value="">Not split</option>
+        {SET_CAPACITIES.map((tier) => (
+          <option key={tier.set} value={tier.set}>
+            Set {tier.set}
+          </option>
+        ))}
+      </select>
       {problem ? <p className="mt-1 text-[11px] font-semibold text-red-600">{problem}</p> : null}
     </div>
   );
@@ -1640,6 +1704,9 @@ export default function StudentDossierPage() {
                 }
                 onChanged={() => void load(false)}
               />
+              {identity.classType === "group" ? (
+                <SignupSetField studentId={identity.id} current={identity.signupSet} onChanged={() => void load(false)} />
+              ) : null}
               {identity.deliveryMode === "hybrid" || identity.deliveryMode === "online" ? (
                 <CoTutorsField
                   studentId={identity.id}

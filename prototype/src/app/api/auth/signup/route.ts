@@ -18,6 +18,9 @@ import { readSessionSettings } from "@/lib/school-settings-server";
 import { isCellEnabled, isModeEnabled } from "@/lib/school-settings";
 import { readClosedSignupSlots } from "@/lib/signup-availability-server";
 import { signupSlotIsClosed } from "@/lib/signup-availability";
+import { computeCapacityClosedSignupSlots, countCohortSets, resolveCohortSet } from "@/lib/batch-splitting-server";
+import { KIND, notifyInBackground } from "@/lib/notify";
+import { capacityForSet, cohortBaseLabel, cohortSetLabel, isCohortFull, type SignupSet } from "@/lib/batch-splitting";
 import { OFFERED_LEVELS } from "@/lib/levels";
 import { TIME_SLOTS } from "@/lib/class-times";
 import { TERMS_CONTEXT, TERMS_VERSION } from "@/lib/terms";
@@ -325,9 +328,16 @@ export async function POST(request: NextRequest) {
           { status: 500, headers: buildCorsHeaders(request) },
         );
       }
-      const closedSlots = await readClosedSignupSlots(tenantId);
+      // Manually-closed slots PLUS any cohort a Set A/Set B split has filled
+      // to capacity — see lib/batch-splitting-server.ts. Merged here, once, so
+      // the suggestion logic on the form (and the 409 below) treats both the
+      // same way without knowing two different things can close a slot.
+      const [closedSlots, capacityClosedSlots] = await Promise.all([
+        readClosedSignupSlots(tenantId),
+        computeCapacityClosedSignupSlots(tenantId),
+      ]);
       if (
-        signupSlotIsClosed(closedSlots, {
+        signupSlotIsClosed([...closedSlots, ...capacityClosedSlots], {
           batch: normalizedBatch,
           year: normalizedBatchYear,
           level: normalizedLevel,
@@ -756,6 +766,39 @@ export async function POST(request: NextRequest) {
     );
     const hashedPassword = await bcryptjs.hash(normalizedPassword, 10);
 
+    /**
+     * Set A / Set B / ... (see lib/batch-splitting.ts). Only a group student
+     * lands in a cohort at all — private students agree their own times with
+     * their tutor and are never capped.
+     */
+    let resolvedSignupSet: SignupSet | null = null;
+    if (normalizedClassType === "group" && normalizedBranchId && branchRow) {
+      const decision = await resolveCohortSet(currentTenantId(), {
+        batch: normalizedBatch,
+        year: normalizedBatchYear,
+        level: normalizedLevel,
+        sessionSlot: normalizedSessionSlot,
+        branch: branchRow.name,
+        branchId: normalizedBranchId,
+      });
+      if (decision.splitting) {
+        if (!decision.set) {
+          // The cohort filled between the availability check above and this
+          // one — rare, but a signup must never silently land a student into
+          // a cohort every set of which is already full. Same shape as the
+          // closed-slot 409 above, same reason given.
+          return NextResponse.json(
+            {
+              error: `${normalizedBatch} ${normalizedBatchYear} ${normalizedLevel} ${normalizedSessionSlot} is full. Please choose another batch.`,
+              code: "signup_slot_full",
+            },
+            { status: 409, headers: buildCorsHeaders(request) },
+          );
+        }
+        resolvedSignupSet = decision.set;
+      }
+    }
+
     const studentFields = {
       ...(revivedUserId ? FRESH_ENROLMENT_STUDENT_RESET : {}),
       level: normalizedLevel,
@@ -765,6 +808,7 @@ export async function POST(request: NextRequest) {
       classType: normalizedClassType,
       deliveryMode: normalizedDeliveryMode,
       hybridOnlineSlot: normalizedHybridOnlineSlot,
+      signupSet: resolvedSignupSet,
       outcome: "C1 readiness + German work placement support",
       branchId: hasBranchTable ? normalizedBranchId : null,
       // store admission payload as JSON
@@ -946,6 +990,46 @@ export async function POST(request: NextRequest) {
             console.error("Enrolment history creation failed on signup:", enrolmentError);
           }
 
+          // Tell the office the moment a split cohort's set just filled —
+          // best-effort, same as everything else in this block. Only checked
+          // for the student who was the exact last seat in, so it fires once
+          // per threshold rather than on every signup after it.
+          if (resolvedSignupSet && normalizedBranchId && branchRow) {
+            try {
+              const cohortSelection = {
+                batch: normalizedBatch,
+                year: normalizedBatchYear,
+                level: normalizedLevel,
+                sessionSlot: normalizedSessionSlot,
+                branch: branchRow.name,
+                branchId: normalizedBranchId,
+              };
+              const counts = await countCohortSets(currentTenantId(), cohortSelection);
+              const base = cohortBaseLabel(cohortSelection);
+              const setCount = counts[resolvedSignupSet] ?? 0;
+              const setCapacity = capacityForSet(resolvedSignupSet);
+              const justFilledThisSet = setCapacity !== null && setCount === setCapacity;
+              const justFilledEverySet = justFilledThisSet && isCohortFull(counts);
+              if (justFilledThisSet) {
+                notifyInBackground({
+                  to: { audience: "admin", capability: "students" },
+                  kind: KIND.cohortSetFull,
+                  severity: "warning",
+                  title: justFilledEverySet
+                    ? "Cohort fully booked — every set"
+                    : `Set ${resolvedSignupSet} is full`,
+                  message: justFilledEverySet
+                    ? `${cohortSetLabel(base, resolvedSignupSet)} just reached ${setCount}/${setCapacity}. Every set of this cohort (${base}) is now at capacity — new signups will be told it's full.`
+                    : `${cohortSetLabel(base, resolvedSignupSet)} just reached ${setCount}/${setCapacity}. New ${base} signups are now going into the next set.`,
+                  link: `/admin/students?level=${encodeURIComponent(normalizedLevel)}&branch=${encodeURIComponent(branchRow.name)}`,
+                  dedupeKey: `cohort-set-full:${normalizedBranchId}:${normalizedLevel}:${normalizedSessionSlot}:${normalizedBatch}:${normalizedBatchYear}:${resolvedSignupSet}`,
+                });
+              }
+            } catch (cohortNotifyError) {
+              console.error("Cohort set-full notification failed on signup:", cohortNotifyError);
+            }
+          }
+
           // Write-time tutor assignment — see lib/tutor-auto-assign.ts. Private
           // students are paired by hand on the private-class screen, not this
           // engine. Best-effort like the rest of this block: a failed match
@@ -963,6 +1047,7 @@ export async function POST(request: NextRequest) {
                 sessionSlot: normalizedSessionSlot,
                 hybridOnlineSlot: normalizedHybridOnlineSlot,
                 admission: normalizedAdmission,
+                signupSet: resolvedSignupSet,
               });
             } catch (assignError) {
               console.error("Tutor auto-assignment failed on signup:", assignError);

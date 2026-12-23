@@ -124,6 +124,8 @@ export type AutoAssignInput = {
   /** Required to attempt the online half of a hybrid combo. */
   hybridOnlineSlot?: string | null;
   admission?: unknown;
+  /** Which set of a SPLIT cohort this student landed in — see lib/batch-splitting.ts. Only ever set for the physical/online-only (non-hybrid) seat; a tutor group pinned to a set never matches the hybrid combo's online half. */
+  signupSet?: string | null;
 };
 
 async function assignSingleMode(input: AutoAssignInput, classType: MatchClassType): Promise<void> {
@@ -132,6 +134,7 @@ async function assignSingleMode(input: AutoAssignInput, classType: MatchClassTyp
     level: input.level,
     sessionSlot: input.sessionSlot,
     admission: input.admission,
+    signupSet: input.signupSet,
   }, input.tenantId);
 
   if (outcome.status === "matched") {
@@ -157,7 +160,7 @@ async function assignHybrid(input: AutoAssignInput): Promise<void> {
   });
 
   const [physicalOutcome, onlineOutcome] = await Promise.all([
-    findMatch("physical", { branchId: input.branchId, level: input.level, sessionSlot: input.sessionSlot, admission: input.admission }, input.tenantId),
+    findMatch("physical", { branchId: input.branchId, level: input.level, sessionSlot: input.sessionSlot, admission: input.admission, signupSet: input.signupSet }, input.tenantId),
     onlineBranch
       ? findMatch("online", { branchId: onlineBranch.id, level: input.level, sessionSlot: input.hybridOnlineSlot, admission: input.admission }, input.tenantId)
       : Promise.resolve<MatchOutcome>({ status: "no-match" }),

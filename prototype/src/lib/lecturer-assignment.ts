@@ -23,6 +23,7 @@ import { pathwayMatchWhere } from "@/lib/programme-type";
 import { cohortRoomName } from "@/lib/live-classroom";
 import { batchRangeLabel } from "@/lib/levels";
 import { batchOfAdmission, batchTitle, canonicalBatch, compareBatches } from "@/lib/class-batch";
+import { SET_LETTERS } from "@/lib/batch-splitting";
 
 export const COURSE_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 
@@ -75,8 +76,16 @@ export type LecturerAssignment = {
    * the standalone batch picker alone. It is what lets one tutor take the
    * September A1 afternoon class and the August B2 morning class without August
    * leaking onto the A1 group.
+   *
+   * `set`, when present, pins the group to one set of a SPLIT cohort — Set A,
+   * Set B, ... (see lib/batch-splitting.ts). This is the ONLY way two tutors
+   * can both cover the exact same branch/level/sitting/batch without the
+   * auto-assign engine reading them as "ambiguous": one group pinned to Set A,
+   * another (on a different tutor) pinned to Set B. Left empty, a group
+   * matches a student whatever set they are in — right for a cohort nobody has
+   * split, and wrong (two tutors both matching) for one that has.
    */
-  groups: Array<{ branchId: string; level: string; sessionSlot: string; batch?: string }>;
+  groups: Array<{ branchId: string; level: string; sessionSlot: string; batch?: string; set?: string }>;
   classTypes: string[];
   batches: string[];
   /** Named packages this tutor covers — see ASSIGNABLE_PATHWAYS. Empty = no restriction, like every list above. */
@@ -153,8 +162,9 @@ export function readAssignment(source: AssignmentSource | null | undefined): Lec
         const level = readList([value.level], COURSE_LEVELS)[0];
         const sessionSlot = readList([value.sessionSlot], SESSION_SLOTS)[0];
         const batch = readList([value.batch], BATCHES)[0];
+        const set = readList([value.set], SET_LETTERS)[0];
         return branchId && level && sessionSlot
-          ? [batch ? { branchId, level, sessionSlot, batch } : { branchId, level, sessionSlot }]
+          ? [{ branchId, level, sessionSlot, ...(batch ? { batch } : {}), ...(set ? { set } : {}) }]
           : [];
       })
     : [];
@@ -195,7 +205,18 @@ export function studentWhereForAssignment(assignment: LecturerAssignment): Recor
   if (!isAssigned(assignment)) return null;
 
   const where: Record<string, unknown> = assignment.groups.length
-    ? { OR: assignment.groups.map((group) => ({ branchId: group.branchId, level: group.level, sessionSlot: group.sessionSlot })) }
+    ? {
+        OR: assignment.groups.map((group) => ({
+          branchId: group.branchId,
+          level: group.level,
+          sessionSlot: group.sessionSlot,
+          // A group pinned to one set of a split cohort (see
+          // lib/batch-splitting.ts) only ever matches that set — this is
+          // what lets two tutors both cover "Lagos A1 morning" without the
+          // auto-assign engine reading them as ambiguous.
+          ...(group.set ? { signupSet: group.set } : {}),
+        })),
+      }
     : { branchId: { in: assignment.branchIds }, level: { in: assignment.levels } };
 
   if (!assignment.groups.length && assignment.sessionSlots.length) {
@@ -492,6 +513,8 @@ export function belongsToLecturer(
     /** "group" | "private" — see CLASS_TYPES. Callers must select this for the
      *  private-pairing override just below to apply. */
     classType?: string | null;
+    /** Which set of a SPLIT cohort this student is in — see lib/batch-splitting.ts. */
+    signupSet?: string | null;
   },
 ): boolean {
   const namedByOffice = Boolean(
@@ -542,7 +565,7 @@ export function belongsToLecturer(
     return matchesBatch(assignment, student.admission);
   }
 
-  const pinnedGroups = assignment.groups.filter((group) => Boolean(group.batch));
+  const pinnedGroups = assignment.groups.filter((group) => Boolean(group.batch) || Boolean(group.set));
   const hasGroupKeys = student.level != null && student.sessionSlot != null;
   if (pinnedGroups.length && hasGroupKeys) {
     const studentBatch = admissionBatch(student.admission);
@@ -553,7 +576,8 @@ export function belongsToLecturer(
         eq(group.branchId, student.branchId) &&
         eq(group.level, student.level) &&
         eq(group.sessionSlot, student.sessionSlot) &&
-        (!group.batch || group.batch.toLowerCase() === studentBatch),
+        (!group.batch || group.batch.toLowerCase() === studentBatch) &&
+        (!group.set || group.set === student.signupSet),
     );
   }
 
@@ -576,6 +600,8 @@ export type AssignmentAttemptStudent = {
   level: string;
   sessionSlot: string;
   admission?: unknown;
+  /** Which set of a SPLIT cohort this student is in — see lib/batch-splitting.ts. */
+  signupSet?: string | null;
 };
 
 /**
@@ -604,7 +630,8 @@ export function assignmentMatchesStudent(
         (group) =>
           group.branchId === student.branchId &&
           group.level.toUpperCase() === level &&
-          group.sessionSlot.toLowerCase() === sessionSlot,
+          group.sessionSlot.toLowerCase() === sessionSlot &&
+          (!group.set || group.set === (student.signupSet ?? null)),
       )
     : Boolean(student.branchId) &&
       assignment.branchIds.includes(student.branchId as string) &&
@@ -620,6 +647,7 @@ export function assignmentMatchesStudent(
     branchId: student.branchId,
     level: student.level,
     sessionSlot: student.sessionSlot,
+    signupSet: student.signupSet,
   });
 }
 
@@ -663,8 +691,9 @@ export function assignmentToData(input: {
         const level = readList([value.level], COURSE_LEVELS)[0];
         const sessionSlot = readList([value.sessionSlot], SESSION_SLOTS)[0];
         const batch = readList([value.batch], BATCHES)[0];
+        const set = readList([value.set], SET_LETTERS)[0];
         return branchId && level && sessionSlot
-          ? [batch ? { branchId, level, sessionSlot, batch } : { branchId, level, sessionSlot }]
+          ? [{ branchId, level, sessionSlot, ...(batch ? { batch } : {}), ...(set ? { set } : {}) }]
           : [];
       })
     : [];
