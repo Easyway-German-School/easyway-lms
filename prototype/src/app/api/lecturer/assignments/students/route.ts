@@ -79,6 +79,7 @@ export async function GET(req: NextRequest) {
     select: {
       id: true,
       studentCode: true,
+      branchId: true,
       sessionSlot: true,
       signupSet: true,
       level: true,

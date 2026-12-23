@@ -501,6 +501,19 @@ function setCompatible(groupSet: string | undefined, studentSet: string | null |
 }
 
 /**
+ * Same "unselected is not a mismatch" rule as `setCompatible`, for the
+ * branch half of a batch/set-pinned group's in-memory re-check. Several
+ * roster routes select `branch: { select: { name: true } } }` instead of
+ * `branchId` directly, which leaves `student.branchId` `undefined` — that
+ * must not read as "no branch" and sink every row against a branch id the
+ * pinned group really does carry.
+ */
+function branchIdCompatible(groupBranchId: string | null, studentBranchId: string | null | undefined): boolean {
+  if (studentBranchId === undefined) return true;
+  return (groupBranchId ?? null) === (studentBranchId ?? null);
+}
+
+/**
  * The in-memory half of the same question, applied after the rows come back.
  *
  * Batch cannot be filtered in SQL (it lives in the admission JSON), so it runs
@@ -609,7 +622,7 @@ export function belongsToLecturer(
       (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
     return assignment.groups.some(
       (group) =>
-        eq(group.branchId, student.branchId) &&
+        branchIdCompatible(group.branchId, student.branchId) &&
         eq(group.level, student.level) &&
         eq(group.sessionSlot, student.sessionSlot) &&
         (!group.batch || group.batch.toLowerCase() === studentBatch) &&
