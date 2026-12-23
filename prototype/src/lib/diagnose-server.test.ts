@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   accessFromStudent: vi.fn(),
   ensureCharge: vi.fn(),
   enrolmentUpdate: vi.fn(),
+  certificateFind: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -29,6 +30,7 @@ vi.mock("@/lib/prisma", () => ({
     privateClass: { findMany: (...a: unknown[]) => m.privateClassFind(...a) },
     liveClassSession: { findMany: (...a: unknown[]) => m.liveSessionFind(...a) },
     tuitionCharge: {},
+    certificate: { findMany: (...a: unknown[]) => m.certificateFind(...a) },
     studentEnrolment: { updateMany: (...a: unknown[]) => m.enrolmentUpdate(...a) },
   },
   unguardedPrisma: {},
@@ -147,6 +149,7 @@ beforeEach(() => {
   m.snapshotFind.mockResolvedValue(null);
   m.privateClassFind.mockImplementation(async () => world.privateClasses);
   m.liveSessionFind.mockImplementation(async () => world.liveSessions);
+  m.certificateFind.mockResolvedValue([]);
   m.audit.mockResolvedValue(undefined);
   m.fetch.mockImplementation(async (_provider: string, url: string) => {
     if (url.includes("/customer/")) return json({ data: { id: 42 } });

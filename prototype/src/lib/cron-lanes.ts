@@ -117,6 +117,7 @@ export const CRON_PLAN: TickPlan = {
         "webhooks",
         "low-balance-warnings",
         "work-drive-retention",
+        "certificate-level-drift",
       ],
       // Delivers to PARTNERS' servers, which we do not control and which are the
       // likeliest thing here to be slow. Give it less rope than the rest.

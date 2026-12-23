@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLedger, emptyLedger, ledgerIsPopulated, type LedgerChargeInput } from "./ledger";
+import { buildLedger, emptyLedger, ledgerIsPopulated, outstandingThroughLevel, type LedgerChargeInput } from "./ledger";
 
 const NOW = new Date("2026-09-03T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -278,5 +278,39 @@ describe("emptyLedger / ledgerIsPopulated", () => {
 
   it("a ledger with charges is populated", () => {
     expect(ledgerIsPopulated(buildLedger([charge({ id: "a1" })], 0, NOW))).toBe(true);
+  });
+});
+
+describe("outstandingThroughLevel", () => {
+  it("ignores debt on a level after the one asked about", () => {
+    // A2 and B1 settled; B2 just charged and not yet paid — the student is
+    // sitting B2 now, B1 is the certificate being requested.
+    const ledger = buildLedger(
+      [
+        charge({ id: "a2", level: "A2", amount: 150_000, createdAt: new Date(NOW.getTime() - 120 * DAY) }),
+        charge({ id: "b1", level: "B1", amount: 180_000, createdAt: new Date(NOW.getTime() - 60 * DAY) }),
+        charge({ id: "b2", level: "B2", amount: 180_000, createdAt: NOW }),
+      ],
+      330_000,
+      NOW,
+    );
+
+    expect(ledger.lifetimeOutstanding).toBe(180_000);
+    expect(outstandingThroughLevel(ledger, "B1")).toBe(0);
+    expect(outstandingThroughLevel(ledger, "B2")).toBe(180_000);
+  });
+
+  it("still counts debt left over from an earlier level", () => {
+    const ledger = buildLedger(
+      [
+        charge({ id: "a1", level: "A1", amount: 150_000, createdAt: new Date(NOW.getTime() - 120 * DAY) }),
+        charge({ id: "a2", level: "A2", amount: 150_000, createdAt: new Date(NOW.getTime() - 60 * DAY) }),
+      ],
+      // Only enough to clear A1; A2 stays open.
+      150_000,
+      NOW,
+    );
+
+    expect(outstandingThroughLevel(ledger, "A2")).toBe(150_000);
   });
 });

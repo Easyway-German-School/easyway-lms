@@ -66,10 +66,11 @@ export async function GET() {
 
   const feeLookup = { level: student.level, branch: student.branch?.name ?? null, classType: student.classType, pathway: student.pathway };
   const totalPaid = student.payments.reduce((sum, payment) => sum + payment.amount, 0);
-  // The live balance, which decides the provisional stamp on every certificate
-  // the student holds — not just the one for their current level. Across the
-  // whole ledger: a student who finished B1 still owing on A1 holds a
-  // provisional B1 certificate until the A1 balance is cleared.
+  // The live balance. Each certificate's own provisional stamp is gated only on
+  // debt through ITS level — a student still owing on an earlier level holds a
+  // provisional certificate for it and everything after, but the level they are
+  // CURRENTLY sitting (not yet finished, so not yet certified) never blocks a
+  // certificate already earned for an earlier one. See outstandingThroughLevel.
   const ledger = buildLedger(student.tuitionCharges ?? [], totalPaid, undefined, student.payments);
   const outstanding = ledgerIsPopulated(ledger)
     ? ledger.lifetimeOutstanding
@@ -116,7 +117,7 @@ export async function GET() {
     outstanding,
     pending: eligibility.eligible ? null : eligibility.reason,
     template: parseCertificateTemplate(templateRow?.settings),
-    certificates: rows.map((row) => toCertificateView(row, outstanding)),
+    certificates: rows.map((row) => toCertificateView(row, ledger, outstanding)),
     // Everything the sealed preview needs to render the student's OWN
     // certificate before they have earned it.
     identity: {

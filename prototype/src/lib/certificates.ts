@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { awardFor, hasPassed, courseworkAverage, type Award } from "@/lib/grading";
 import { SESSION_MONTHS, sessionDurationMonths } from "@/lib/levels";
 import { receivedPaymentFilter, requiredDepositFor, tuitionFeeFor } from "@/lib/payment";
-import { buildLedger, ledgerIsPopulated } from "@/lib/finance/ledger";
+import { buildLedger, ledgerIsPopulated, outstandingThroughLevel, type Ledger } from "@/lib/finance/ledger";
 import { resolveBatchWindow } from "@/lib/batch";
 import { KIND, notify } from "@/lib/notify";
 import { runUnscoped } from "@/lib/tenant/context";
@@ -269,8 +269,11 @@ export async function issueCertificateForStudent(
   const passed = hasPassed(averageScore);
   const award = awardFor(averageScore);
 
+  // Gated on debt through THIS level only — a balance on the level the student
+  // is now sitting (not yet finished, so not yet certified) must not stamp the
+  // certificate just earned for the level before it. See outstandingThroughLevel.
   const outstandingAtIssue = ledgerIsPopulated(ledger)
-    ? ledger.lifetimeOutstanding
+    ? outstandingThroughLevel(ledger, level)
     : Math.max(0, tuitionFeeFor(feeLookup) - totalPaid);
   const { start: courseStart, end: courseEnd } = courseWindow(batch, now, student.createdAt, student.sessionSlot);
 
@@ -373,6 +376,14 @@ export type CertificateView = {
 /**
  * Shape a stored certificate for rendering, recomputing the provisional stamp
  * against what the student owes right now.
+ *
+ * Takes the LEDGER, not a precomputed outstanding figure — on purpose. A caller
+ * that had to hand over a number could hand over the wrong one, which is
+ * exactly how this gated on the student's lifetime balance (including a level
+ * they had not even finished yet) instead of on this certificate's own level.
+ * Computing `outstandingThroughLevel` in here, from `row.level`, makes that
+ * mistake impossible to repeat: there is no longer a seam for a caller to
+ * plug in the wrong aggregate.
  */
 export function toCertificateView(
   row: {
@@ -393,10 +404,13 @@ export function toCertificateView(
     courseEnd?: Date | null;
     revokedAt: Date | null;
   },
-  liveOutstanding: number,
+  ledger: Ledger,
+  /** Used only when the ledger has no charges at all (pre-backfill records). */
+  fallbackOutstanding = 0,
 ): CertificateView {
   const kind: CertificateKind = row.kind === "achievement" ? "achievement" : "completion";
   const award = row.award as Award;
+  const liveOutstanding = ledgerIsPopulated(ledger) ? outstandingThroughLevel(ledger, row.level) : fallbackOutstanding;
 
   return {
     id: row.id,
