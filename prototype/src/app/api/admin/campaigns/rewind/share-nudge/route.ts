@@ -7,6 +7,7 @@ import {
   parseRewindCampaignScope,
   rewindCardFor,
   userIdsWhoHaveShared,
+  type RewindCampaignRecipient,
   type RewindCampaignScope,
 } from "@/lib/rewind-campaign-audience";
 import { KIND, notify } from "@/lib/notify";
@@ -37,9 +38,7 @@ function dedupeKeyFor(scope: RewindCampaignScope): string {
   return `rewind-share-nudge-${scope}-${new Date().getFullYear()}`;
 }
 
-async function withCards<T extends { userId: string; name: string | null; role: "student" | "tutor" }>(
-  people: T[],
-) {
+async function withCards<T extends RewindCampaignRecipient>(people: T[]) {
   const out: Array<{ person: T; subject: string; html: string }> = [];
   for (let offset = 0; offset < people.length; offset += SEND_CHUNK) {
     const batch = people.slice(offset, offset + SEND_CHUNK);
