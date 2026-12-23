@@ -145,6 +145,8 @@ export const KIND = {
   seatBatchConfirm: "seat.batch_confirm",
   /** One-time Becca announcement that the Travel Package Visa & Interview Prep guide is live. See src/lib/travel-package-prep-notice.ts. */
   travelPackagePrepReady: "travel_package.prep_ready",
+  /** A split cohort's set just reached capacity — to the office, so they know a second tutor/group may be needed. See src/lib/batch-splitting-server.ts and the signup route. */
+  cohortSetFull: "cohort.set_full",
   general: "general",
 } as const;
 
