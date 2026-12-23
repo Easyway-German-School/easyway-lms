@@ -590,6 +590,19 @@ model Student {
    */
   sessionSlot   String @default("morning")
   /**
+   * A | B | C ... | null — which SET of a SPLIT cohort this student landed in.
+   * Null means either this cohort has never been split, or splitting was off
+   * the moment they signed up. Set automatically at signup by
+   * lib/batch-splitting-server.ts (assignCohortSet): the sets in
+   * SET_CAPACITIES (lib/batch-splitting.ts) fill in order — Set A to 30, then
+   * Set B to 15 — and then the cohort reads as full to new signups; see
+   * lib/signup-availability.ts for how "full" reaches the signup form. Purely
+   * an office/tutor-side distinction: the student never sees their own set,
+   * only their ordinary batch/level/sitting. An admin can hand-assign or clear
+   * this from the student's profile page at any time.
+   */
+  signupSet     String?
+  /**
    * group | private. A private student sits no group timetable, so the
    * generated branch+level schedule does not apply to them — their calendar
    * comes from PrivateClass rows instead.
@@ -938,6 +951,7 @@ model Student {
   @@index([tenantId])
   @@index([tags])
   @@index([careerTrack])
+  @@index([tenantId, branchId, level, sessionSlot, status])
 }
 
 /**
