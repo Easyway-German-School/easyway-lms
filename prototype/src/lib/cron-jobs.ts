@@ -1,5 +1,6 @@
 import type { JobOutcome } from "@/lib/cron-lanes";
 import { sendHybridSessionPolicyNotice } from "@/lib/hybrid-session-policy-notice";
+import { sweepCertificateLevelDrift } from "@/lib/certificate-drift";
 
 /**
  * The job registry for the daily tick — extracted from /api/cron/tick so the
@@ -140,7 +141,6 @@ export function buildDailyCronJobs(): Map<string, () => Promise<unknown>> {
   });
 
   register("certificate-level-drift", async () => {
-    const { sweepCertificateLevelDrift } = await import("@/lib/certificate-drift");
     return sweepCertificateLevelDrift();
   });
 
