@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import { RewindPosterCard } from "@/components/rewind/RewindPosterCard";
+import RewindExperience from "@/components/rewind/RewindExperience";
 import { SparklesIcon } from "@/components/icons";
 import type { RewindData } from "@/lib/rewind";
 
@@ -349,6 +350,62 @@ function ShareNudgeCampaignPanel() {
   );
 }
 
+/**
+ * Live, read-only look at someone else's Wrap — recomputed fresh via
+ * /api/admin/campaigns/rewind/preview (not the frozen snapshot "View card"
+ * shows), rendered through the real RewindExperience in its `readOnly` mode
+ * so nothing is tracked, shared, or downloaded on their behalf.
+ */
+function RemoteViewModal({ person, onClose }: { person: Person; onClose: () => void }) {
+  const [data, setData] = useState<RewindData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setData(null);
+    setError(null);
+    fetch(`/api/admin/campaigns/rewind/preview?userId=${encodeURIComponent(person.userId)}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(res.status === 404 ? "Nothing to show yet" : "Could not load their Wrap");
+        const body = await res.json();
+        if (!cancelled) setData(body.data as RewindData);
+      })
+      .catch((loadError) => {
+        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Could not load their Wrap");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [person.userId]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" onClick={onClose}>
+      <div
+        className="flex h-[640px] max-h-[85vh] w-full max-w-[400px] flex-col overflow-hidden rounded-3xl border border-white/10"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between bg-[#0b0b0c] px-4 py-2.5">
+          <p className="text-xs font-semibold text-white/70">
+            Remote view · {person.name} <span className="text-white/35">(read only)</span>
+          </p>
+          <button type="button" onClick={onClose} className="rounded-full border border-white/20 px-3 py-1 text-xs font-semibold text-white">
+            Close
+          </button>
+        </div>
+        <div className="flex-1 bg-[#0b0b0c]">
+          {error ? (
+            <div className="flex h-full items-center justify-center px-6 text-center text-sm text-white/60">{error}</div>
+          ) : data ? (
+            <RewindExperience data={data} readOnly />
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-white/40">Loading…</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ago(iso: string | null) {
   if (!iso) return "—";
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -365,6 +422,7 @@ export default function RewindCampaignPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [openCard, setOpenCard] = useState<Person | null>(null);
+  const [remoteViewPerson, setRemoteViewPerson] = useState<Person | null>(null);
   const [filter, setFilter] = useState<"all" | "shared" | "generatedOnly">("all");
 
   const load = useCallback(async () => {
@@ -493,15 +551,25 @@ export default function RewindCampaignPage() {
                     {person.lastSharedAt ? `${ago(person.lastSharedAt)} · ${person.lastSharedMethod}` : "—"}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {person.card ? (
+                    <div className="flex justify-end gap-2">
+                      {person.card ? (
+                        <button
+                          type="button"
+                          onClick={() => setOpenCard(person)}
+                          className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold"
+                        >
+                          View card
+                        </button>
+                      ) : null}
                       <button
                         type="button"
-                        onClick={() => setOpenCard(person)}
+                        onClick={() => setRemoteViewPerson(person)}
                         className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold"
+                        title="See their live Wrap today, read only — nothing here is recorded against their account"
                       >
-                        View card
+                        Remote view
                       </button>
-                    ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -534,6 +602,10 @@ export default function RewindCampaignPage() {
             </button>
           </div>
         </div>
+      ) : null}
+
+      {remoteViewPerson ? (
+        <RemoteViewModal person={remoteViewPerson} onClose={() => setRemoteViewPerson(null)} />
       ) : null}
     </AdminShell>
   );
