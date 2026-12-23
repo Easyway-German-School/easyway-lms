@@ -69,6 +69,8 @@ export type LinkStudent = {
   deliveryMode: string;
   hybridOnlineSlot?: string | null;
   admission?: unknown;
+  /** Which set of a SPLIT cohort this student is in — see lib/batch-splitting.ts. */
+  signupSet?: string | null;
   tutorId: string | null;
   coTutorIds: string[];
   /**
@@ -144,6 +146,7 @@ export function fittingSeat(
         level: student.level,
         sessionSlot: spec.sessionSlot,
         admission: student.admission,
+        signupSet: student.signupSet,
       })
     ) {
       return spec.seat;

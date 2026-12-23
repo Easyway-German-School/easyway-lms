@@ -59,6 +59,7 @@ export const LINK_STUDENT_SELECT = {
   branchId: true,
   level: true,
   sessionSlot: true,
+  signupSet: true,
   classType: true,
   deliveryMode: true,
   hybridOnlineSlot: true,
@@ -73,6 +74,7 @@ type RawLinkStudent = {
   branchId: string | null;
   level: string;
   sessionSlot: string;
+  signupSet?: string | null;
   classType: string;
   deliveryMode: string;
   hybridOnlineSlot: string | null;
@@ -97,6 +99,7 @@ export function toLinkStudent(raw: RawLinkStudent): LinkStudent {
     branchId: raw.branchId,
     level: raw.level,
     sessionSlot: raw.sessionSlot,
+    signupSet: raw.signupSet ?? null,
     classType: raw.classType,
     deliveryMode: raw.deliveryMode,
     hybridOnlineSlot: raw.hybridOnlineSlot,

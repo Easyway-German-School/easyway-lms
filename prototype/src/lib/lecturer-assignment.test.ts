@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assignmentBatches,
   assignmentHasGroup,
+  assignmentMatchesStudent,
   belongsToLecturer,
   hasBatchConstraint,
   matchesBatch,
@@ -329,6 +330,102 @@ describe("per-group batch", () => {
   });
 });
 
+
+describe("per-group set (batch splitting, Set A / Set B)", () => {
+  const setAGroup = readAssignment({
+    branchIds: ["b1"],
+    levels: ["A1"],
+    sessionSlots: ["morning"],
+    assignmentGroups: [{ branchId: "b1", level: "A1", sessionSlot: "morning", set: "A" }],
+  });
+  const setBGroup = readAssignment({
+    branchIds: ["b1"],
+    levels: ["A1"],
+    sessionSlots: ["morning"],
+    assignmentGroups: [{ branchId: "b1", level: "A1", sessionSlot: "morning", set: "B" }],
+  });
+
+  it("reads the set onto a teaching group", () => {
+    expect(setAGroup.groups).toEqual([{ branchId: "b1", level: "A1", sessionSlot: "morning", set: "A" }]);
+  });
+
+  it("drops an out-of-vocabulary set but keeps the group", () => {
+    const parsed = readAssignment({
+      branchIds: ["b1"],
+      levels: ["A1"],
+      sessionSlots: ["morning"],
+      assignmentGroups: [{ branchId: "b1", level: "A1", sessionSlot: "morning", set: "Z" }],
+    });
+    expect(parsed.groups).toEqual([{ branchId: "b1", level: "A1", sessionSlot: "morning" }]);
+  });
+
+  it("auto-match: a Set A tutor only gets Set A students, a Set B tutor only Set B", () => {
+    const setA = { branchId: "b1", level: "A1", sessionSlot: "morning", signupSet: "A" };
+    const setB = { branchId: "b1", level: "A1", sessionSlot: "morning", signupSet: "B" };
+    const unsplit = { branchId: "b1", level: "A1", sessionSlot: "morning", signupSet: null };
+
+    expect(belongsToLecturer(setAGroup, "lec-1", setA)).toBe(true);
+    expect(belongsToLecturer(setAGroup, "lec-1", setB)).toBe(false);
+    expect(belongsToLecturer(setAGroup, "lec-1", unsplit)).toBe(false);
+
+    expect(belongsToLecturer(setBGroup, "lec-1", setB)).toBe(true);
+    expect(belongsToLecturer(setBGroup, "lec-1", setA)).toBe(false);
+  });
+
+  it("a caller that never selected signupSet is not stricter than before the feature existed", () => {
+    // No signupSet key on the row at all (most tutor-facing routes predate
+    // split cohorts) — must not read as "has no set" and exclude everyone.
+    const noSetKeySelected = { branchId: "b1", level: "A1", sessionSlot: "morning" };
+    expect(belongsToLecturer(setAGroup, "lec-1", noSetKeySelected)).toBe(true);
+    expect(belongsToLecturer(setBGroup, "lec-1", noSetKeySelected)).toBe(true);
+  });
+
+  it("named-by-office override still respects a set-pinned group, same as it already does for batch", () => {
+    const namedSetB = {
+      tutorId: "lec-1",
+      branchId: "b1",
+      level: "A1",
+      sessionSlot: "morning",
+      signupSet: "B",
+      admission: { batch: "January" },
+    };
+    // Named onto the Set A tutor, but this student is actually in Set B now
+    // (e.g. moved by the office on their profile) — the stale link retires,
+    // exactly like a level/batch mismatch already does.
+    expect(belongsToLecturer(setAGroup, "lec-1", namedSetB)).toBe(false);
+    expect(belongsToLecturer(setBGroup, "lec-1", namedSetB)).toBe(true);
+  });
+
+  it("write-time match (signup auto-assign) only matches the group pinned to the resolved set", () => {
+    expect(
+      assignmentMatchesStudent(setAGroup, "physical", {
+        branchId: "b1",
+        level: "A1",
+        sessionSlot: "morning",
+        signupSet: "A",
+      }),
+    ).toBe(true);
+    expect(
+      assignmentMatchesStudent(setAGroup, "physical", {
+        branchId: "b1",
+        level: "A1",
+        sessionSlot: "morning",
+        signupSet: "B",
+      }),
+    ).toBe(false);
+  });
+
+  it("an unpinned group still matches every set", () => {
+    const anySet = readAssignment({
+      branchIds: ["b1"],
+      levels: ["A1"],
+      sessionSlots: ["morning"],
+      assignmentGroups: [{ branchId: "b1", level: "A1", sessionSlot: "morning" }],
+    });
+    expect(belongsToLecturer(anySet, "lec-1", { branchId: "b1", level: "A1", sessionSlot: "morning", signupSet: "A" })).toBe(true);
+    expect(belongsToLecturer(anySet, "lec-1", { branchId: "b1", level: "A1", sessionSlot: "morning", signupSet: "B" })).toBe(true);
+  });
+});
 
 describe("teachingGroups", () => {
   const names = new Map([

@@ -80,6 +80,7 @@ export async function GET(req: NextRequest) {
       id: true,
       studentCode: true,
       sessionSlot: true,
+      signupSet: true,
       level: true,
       admission: true,
       tutorId: true,

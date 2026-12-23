@@ -56,6 +56,7 @@ async function reachableStudents(lecturer: AssignmentSource & { id: string }) {
       id: true,
       level: true,
       sessionSlot: true,
+      signupSet: true,
       classType: true,
       deliveryMode: true,
       admission: true,

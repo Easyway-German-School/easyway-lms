@@ -32,6 +32,7 @@ export async function tutorRosterForGroups(
       branchId: true,
       level: true,
       sessionSlot: true,
+      signupSet: true,
       admission: true,
       tutorId: true,
       classType: true,

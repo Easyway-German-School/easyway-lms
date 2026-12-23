@@ -79,6 +79,7 @@ export async function GET(req: NextRequest) {
         id: true,
         level: true,
         sessionSlot: true,
+        signupSet: true,
         studentCode: true,
         admission: true,
         tutorId: true,

@@ -139,6 +139,7 @@ async function countStudents(assignment: ReturnType<typeof readAssignment>, lect
       branchId: true,
       level: true,
       sessionSlot: true,
+      signupSet: true,
       classType: true,
     },
   });
