@@ -144,8 +144,22 @@ function buildSlides(): Slide[] {
   ];
 }
 
-/** Best-effort: the office finding out about a share a beat late is fine; a failed track() must never block the share itself. */
-function trackRewind(kind: "generated" | "shared", method?: "native" | "copy" | "image" | "download") {
+/**
+ * Best-effort: the office finding out about a share a beat late is fine; a
+ * failed track() must never block the share itself.
+ *
+ * `/api/rewind/track` records against the CALLER's own session — there is no
+ * "on behalf of" parameter, by design (see that route's own comment). Admin
+ * Remote View renders someone else's real data under the admin's session, so
+ * the one guard that matters is right here: a no-op skips the call rather
+ * than quietly writing a "generated"/"shared" row credited to the admin.
+ */
+function trackRewind(
+  kind: "generated" | "shared",
+  method?: "native" | "copy" | "image" | "download",
+  readOnly?: boolean,
+) {
+  if (readOnly) return;
   void fetch("/api/rewind/track", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -192,16 +206,16 @@ function ConfettiBurst() {
   );
 }
 
-function ShareCard({ data }: { data: RewindData }) {
+function ShareCard({ data, readOnly }: { data: RewindData; readOnly?: boolean }) {
   const [shared, setShared] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [showConfetti, setShowConfetti] = useState(true);
 
   useEffect(() => {
-    trackRewind("generated");
+    trackRewind("generated", undefined, readOnly);
     const timer = setTimeout(() => setShowConfetti(false), 2600);
     return () => clearTimeout(timer);
-  }, []);
+  }, [readOnly]);
 
   const caption = `${data.cardTagline} ${data.archetype.label} · ${data.hours}h this year · ${data.classesCount} ${data.classesLabel}. #EasyWayWrap`;
 
@@ -279,6 +293,15 @@ function ShareCard({ data }: { data: RewindData }) {
       <Eyebrow>Your card, ready to post</Eyebrow>
       <RewindPosterCard data={data} />
 
+      {readOnly ? (
+        // Share/Download hit /api/rewind/card-image, which is self-service
+        // only — it renders the CALLER's own card, so an admin clicking
+        // these in someone else's preview would get their own card, not the
+        // one on screen. Remote View shows, it never acts.
+        <p className="max-w-[26ch] text-center text-[11px] font-semibold uppercase tracking-[0.1em] text-white/35">
+          Remote view — read only, no share or download here
+        </p>
+      ) : (
       <div className="flex flex-wrap justify-center gap-2.5">
         <button
           type="button"
@@ -313,11 +336,12 @@ function ShareCard({ data }: { data: RewindData }) {
           Copy caption
         </button>
       </div>
+      )}
     </div>
   );
 }
 
-export default function RewindExperience({ data }: { data: RewindData }) {
+export default function RewindExperience({ data, readOnly }: { data: RewindData; readOnly?: boolean }) {
   /**
    * No "spell the word" gate anymore — the only thing it was ever doing was
    * sitting between a student and the one thing they came for. Two weeks
@@ -409,7 +433,7 @@ export default function RewindExperience({ data }: { data: RewindData }) {
                 transition={{ type: "spring", stiffness: 220, damping: 22 }}
                 className="w-full text-center"
               >
-                {index < slides.length ? slides[index]!.render(data) : <ShareCard data={data} />}
+                {index < slides.length ? slides[index]!.render(data) : <ShareCard data={data} readOnly={readOnly} />}
               </motion.div>
             </AnimatePresence>
           </div>
