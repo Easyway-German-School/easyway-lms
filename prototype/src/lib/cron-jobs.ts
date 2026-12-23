@@ -139,6 +139,11 @@ export function buildDailyCronJobs(): Map<string, () => Promise<unknown>> {
     return realignUpcomingIntakeCodes();
   });
 
+  register("certificate-level-drift", async () => {
+    const { sweepCertificateLevelDrift } = await import("@/lib/certificate-drift");
+    return sweepCertificateLevelDrift();
+  });
+
   register("profile-photo-nudge", async () => {
     const { nudgeStudentsWithoutPhoto } = await import("@/lib/profile-photo-nudge");
     return nudgeStudentsWithoutPhoto();

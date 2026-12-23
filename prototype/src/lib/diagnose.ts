@@ -43,6 +43,7 @@ import type { Capability } from "@/lib/admin-roles";
 import { isReceivedPayment, isRegistrationFeePayment } from "@/lib/payment";
 import { studentMayJoinBatch } from "@/lib/class-batch";
 import { assessBatchYear, type BatchYearAssessment } from "@/lib/batch";
+import { isRecognizedLevel } from "@/lib/finance/ledger";
 
 // ---------------------------------------------------------------------------
 // Facts — everything the rules may look at. Plain data; no Prisma, no fetch.
@@ -170,6 +171,15 @@ export type Facts = {
   registrationFeePayments?: Array<{ amount: number; description: string }>;
   /** Inferred backfill charges that need a staff decision before collection. */
   unreviewedPriorLevels?: Array<{ level: string; potentialOutstanding: number }>;
+  /**
+   * Every open TuitionCharge and issued Certificate's raw `level` string, for
+   * the one check that is not "is this student owing" but "can the ledger
+   * even tell" — see ruleUnrecognizedLevelLabel.
+   */
+  levelLabels?: {
+    chargeLevels: Array<{ chargeId: string; level: string }>;
+    certificateLevels: Array<{ certificateId: string; level: string }>;
+  };
   /** What the student's own browser last reported (Phase 2's witness), if it ever has. */
   snapshot: { verdictKey: string; changedAt: string; lastWitnessAt: string | null; lastWitnessRendered: string | null } | null;
   /** Present only when the deep check (which asks Paystack) was run. */
@@ -736,6 +746,49 @@ const ruleUnreviewedPriorLevelHistory: Rule = {
   },
 };
 
+/**
+ * THE CERTIFICATE-GATE BLIND SPOT.
+ *
+ * `outstandingThroughLevel` (lib/finance/ledger.ts) decides a certificate's
+ * PROVISIONAL stamp by walking the ladder — A1, A2, B1… — up to the
+ * certificate's own level. A charge or certificate whose `level` string does
+ * not resolve on that ladder (a typo, a stray space, a label the ladder
+ * predates) sorts last and is silently excluded from every level's gate: an
+ * unpaid charge like that can never block any certificate, and a certificate
+ * issued under that label never gets its own gate evaluated correctly either.
+ * Nobody sees an error — the fee just never counts. This is the fix for the
+ * Dec 2026 "cert blocked by next-level tuition" bug turned into a standing
+ * check, so a DIFFERENT way to confuse the same ladder gets caught the same
+ * way: by a person running Diagnose, or by the nightly sweep in
+ * lib/certificate-drift.ts.
+ */
+const ruleUnrecognizedLevelLabel: Rule = {
+  id: "unrecognized-level-label",
+  run(facts) {
+    const labels = facts.levelLabels;
+    if (!labels) return null;
+    const badCharges = labels.chargeLevels.filter((c) => !isRecognizedLevel(c.level));
+    const badCertificates = labels.certificateLevels.filter((c) => !isRecognizedLevel(c.level));
+    if (badCharges.length === 0 && badCertificates.length === 0) return null;
+
+    return {
+      rule: "unrecognized-level-label",
+      severity: "problem",
+      title: "A tuition charge or certificate has a level the ladder does not recognize",
+      detail:
+        "The debt-through-level check that gates a certificate's PROVISIONAL stamp walks A1→A2→B1→B2→C1→C2. " +
+        "A record stamped with anything else (a typo, extra spaces, an old label) is silently skipped by that walk: " +
+        "an unpaid charge like this can never block a certificate, and a certificate issued under this label never " +
+        "gets gated correctly either. Correct the level string on the record named below.",
+      evidence: [
+        ...badCharges.map((c) => ({ label: `TuitionCharge ${c.chargeId}`, value: `level "${c.level}" not recognized` })),
+        ...badCertificates.map((c) => ({ label: `Certificate ${c.certificateId}`, value: `level "${c.level}" not recognized` })),
+      ],
+      offers: [],
+    };
+  },
+};
+
 const ruleMissingCode: Rule = {
   id: "missing-student-code",
   run(facts) {
@@ -1102,6 +1155,7 @@ export const RULES: Rule[] = [
   ruleCurrentEnrolmentMismatch,
   ruleCurrentTuitionUnderpricedByRegistrationFee,
   ruleRegistrationFeeCountedTowardTuition,
+  ruleUnrecognizedLevelLabel,
   ruleMissingCode,
   rulePortalLocked,
 ];

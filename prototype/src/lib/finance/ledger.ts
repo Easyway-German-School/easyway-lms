@@ -35,6 +35,20 @@ function ladderIndex(level: string): number {
   return i === -1 ? LEVELS.length : i;
 }
 
+/**
+ * Does `level` resolve to a real rung on the ladder?
+ *
+ * A charge or certificate with a level that does NOT resolve (a typo, a
+ * stray space, a pre-ladder legacy label) sorts last by `ladderIndex` and is
+ * therefore excluded from `outstandingThroughLevel` for every real level —
+ * invisible to every certificate's debt gate, in either direction. Exported
+ * so the Mission Control drift sweep can flag it as data that needs fixing,
+ * not silently skip it.
+ */
+export function isRecognizedLevel(level: string): boolean {
+  return (LEVELS as readonly string[]).includes(String(level ?? "").trim().toUpperCase());
+}
+
 function toDate(value: unknown): Date | null {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(String(value));
@@ -300,4 +314,22 @@ export function emptyLedger(totalPaid = 0): Ledger {
 /** Whether the ledger has anything to say — i.e. at least one charge exists. */
 export function ledgerIsPopulated(ledger: Ledger): boolean {
   return ledger.lines.length > 0;
+}
+
+/**
+ * What is still owed through a given level, inclusive — this level's own
+ * charge and every level before it on the ladder, but NOT a level after it.
+ *
+ * A certificate is per-level proof of that level, so its provisional stamp
+ * must gate on debt up to and including that level only. A student sitting
+ * B2 who owes nothing on A1/A2/B1 but has not yet paid the B2 charge just
+ * raised must still get a clean B1 certificate — B2's balance is a different
+ * course and does not concern it. Debt left over from an EARLIER level still
+ * blocks it, same as it always has.
+ */
+export function outstandingThroughLevel(ledger: Ledger, level: string): number {
+  const cutoff = ladderIndex(level);
+  return ledger.lines
+    .filter((line) => ladderIndex(line.level) <= cutoff)
+    .reduce((sum, line) => sum + line.outstanding, 0);
 }

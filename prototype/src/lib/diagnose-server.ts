@@ -207,7 +207,7 @@ export async function loadFacts(studentId: string, options: LoadOptions = {}): P
   });
   if (!student || !student.user) return null;
 
-  const [plan, payments, snapshot, privateClasses, registrationFeePayments] = await Promise.all([
+  const [plan, payments, snapshot, privateClasses, registrationFeePayments, certificates] = await Promise.all([
     planStatusForStudent(studentId),
     prisma.payment.findMany({
       where: { studentId },
@@ -246,6 +246,10 @@ export async function loadFacts(studentId: string, options: LoadOptions = {}): P
         description: { contains: REGISTRATION_PAYMENT_DESCRIPTION_PREFIX, mode: "insensitive" },
       },
       select: { amount: true, description: true },
+    }),
+    prisma.certificate.findMany({
+      where: { studentId, revokedAt: null },
+      select: { id: true, level: true },
     }),
   ]);
 
@@ -446,6 +450,10 @@ export async function loadFacts(studentId: string, options: LoadOptions = {}): P
       .filter((payment) => isRegistrationFeePayment(payment.description))
       .map((payment) => ({ amount: payment.amount, description: payment.description ?? "" })),
     unreviewedPriorLevels,
+    levelLabels: {
+      chargeLevels: tuitionCharges.map((c) => ({ chargeId: c.id, level: c.level })),
+      certificateLevels: certificates.map((c) => ({ certificateId: c.id, level: c.level })),
+    },
     payments: payments.map((p) => ({
       id: p.id,
       amount: p.amount,
