@@ -80,6 +80,8 @@ export const KIND = {
   rewindShared: "rewind.shared",
   /** The year-end push telling everyone their Rewind card is ready. */
   rewindHoliday: "rewind.holiday_campaign",
+  /** A second, different nudge for whoever has a card but hasn't shared it yet. */
+  rewindShareNudge: "rewind.share_nudge_campaign",
   /** Mission Control's auto-heal: this student's screen stopped checking in while stale; a nudge to reopen the app. See src/lib/auto-heal.ts. */
   portalResync: "portal.resync",
   /** A student asked the office for help, or wrote back on a thread. */

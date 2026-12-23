@@ -105,6 +105,7 @@ const IDENTITY_BY_KIND: Partial<Record<string, MailIdentityKey>> = {
   [KIND.leadCaptured]: "support",
   // A holiday announcement somebody might reply to ("this made my year!").
   [KIND.rewindHoliday]: "support",
+  [KIND.rewindShareNudge]: "support",
   [KIND.levelAdvance]: "support",
   // Both sides of a help-desk thread. `support` is the whole point: a student
   // who hits reply on the office's answer must reach the office, not a
@@ -169,6 +170,7 @@ const EMAILS_BY_DEFAULT = new Set<string>([
   // The whole point of this one is the inbox — a bell row nobody checks over
   // the holidays defeats a campaign built to reach people who are away.
   KIND.rewindHoliday,
+  KIND.rewindShareNudge,
 ]);
 
 export function emailsByDefault(kind: string): boolean {
