@@ -772,14 +772,14 @@ export async function POST(request: NextRequest) {
      * their tutor and are never capped.
      */
     let resolvedSignupSet: SignupSet | null = null;
-    if (normalizedClassType === "group" && branchRow?.id) {
+    if (normalizedClassType === "group" && normalizedBranchId && branchRow) {
       const decision = await resolveCohortSet(currentTenantId(), {
         batch: normalizedBatch,
         year: normalizedBatchYear,
         level: normalizedLevel,
         sessionSlot: normalizedSessionSlot,
         branch: branchRow.name,
-        branchId: branchRow.id,
+        branchId: normalizedBranchId,
       });
       if (decision.splitting) {
         if (!decision.set) {
@@ -994,7 +994,7 @@ export async function POST(request: NextRequest) {
           // best-effort, same as everything else in this block. Only checked
           // for the student who was the exact last seat in, so it fires once
           // per threshold rather than on every signup after it.
-          if (resolvedSignupSet && branchRow?.id) {
+          if (resolvedSignupSet && normalizedBranchId && branchRow) {
             try {
               const cohortSelection = {
                 batch: normalizedBatch,
@@ -1002,7 +1002,7 @@ export async function POST(request: NextRequest) {
                 level: normalizedLevel,
                 sessionSlot: normalizedSessionSlot,
                 branch: branchRow.name,
-                branchId: branchRow.id,
+                branchId: normalizedBranchId,
               };
               const counts = await countCohortSets(currentTenantId(), cohortSelection);
               const base = cohortBaseLabel(cohortSelection);
@@ -1022,7 +1022,7 @@ export async function POST(request: NextRequest) {
                     ? `${cohortSetLabel(base, resolvedSignupSet)} just reached ${setCount}/${setCapacity}. Every set of this cohort (${base}) is now at capacity — new signups will be told it's full.`
                     : `${cohortSetLabel(base, resolvedSignupSet)} just reached ${setCount}/${setCapacity}. New ${base} signups are now going into the next set.`,
                   link: `/admin/students?level=${encodeURIComponent(normalizedLevel)}&branch=${encodeURIComponent(branchRow.name)}`,
-                  dedupeKey: `cohort-set-full:${branchRow.id}:${normalizedLevel}:${normalizedSessionSlot}:${normalizedBatch}:${normalizedBatchYear}:${resolvedSignupSet}`,
+                  dedupeKey: `cohort-set-full:${normalizedBranchId}:${normalizedLevel}:${normalizedSessionSlot}:${normalizedBatch}:${normalizedBatchYear}:${resolvedSignupSet}`,
                 });
               }
             } catch (cohortNotifyError) {
