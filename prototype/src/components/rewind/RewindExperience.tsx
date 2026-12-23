@@ -336,6 +336,17 @@ export default function RewindExperience({ data }: { data: RewindData }) {
     return () => window.clearTimeout(t);
   }, [phase]);
 
+  // A nudge email linking straight back here is only worth sending if it
+  // skips the replay a returning visitor has already seen — ?share=1 drops
+  // them straight on the card they came back to post, not slide one again.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("share") !== "1") return;
+    setPhase("deck");
+    setAutoplay(false);
+    setIndex(total - 1);
+  }, [total]);
+
   useEffect(() => {
     if (phase !== "deck" || !autoplay || index >= total - 1) return;
     const t = window.setTimeout(() => setIndex((i) => Math.min(total - 1, i + 1)), AUTOPLAY_MS);

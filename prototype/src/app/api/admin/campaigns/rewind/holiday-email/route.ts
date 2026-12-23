@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireCapability } from "@/lib/admin-roles";
 import { prisma } from "@/lib/prisma";
-import { getRewindData } from "@/lib/rewind";
 import { renderRewindHolidayEmail } from "@/lib/rewind-holiday-email";
+import {
+  collectRewindCampaignRecipients,
+  parseRewindCampaignScope,
+  rewindCardFor,
+  type RewindCampaignScope,
+} from "@/lib/rewind-campaign-audience";
 import { KIND, notify } from "@/lib/notify";
 
 /**
@@ -27,6 +32,11 @@ import { KIND, notify } from "@/lib/notify";
  * combined action invited exactly the mix-up this parameter exists to avoid.
  * dedupeKey is suffixed by scope for the same reason: sending students today
  * and tutors tomorrow must not look like a repeat click of the same action.
+ *
+ * Recipient collection and card-building live in rewind-campaign-audience.ts
+ * now, shared with the share-nudge campaign (../share-nudge/route.ts) — the
+ * two sends reach overlapping people and must agree on who counts as a
+ * student/tutor with an email.
  */
 
 export const dynamic = "force-dynamic";
@@ -34,89 +44,20 @@ export const dynamic = "force-dynamic";
 /** People per batch when building cards for the real send — see the POST handler. */
 const SEND_CHUNK = 20;
 
-type Scope = "students" | "tutors" | "all";
-
-function parseScope(value: string | null): Scope {
-  return value === "students" || value === "tutors" ? value : "all";
-}
-
-function dedupeKeyFor(scope: Scope): string {
+function dedupeKeyFor(scope: RewindCampaignScope): string {
   // Per-scope and per-year on purpose: a second click of "Send" for the
   // SAME scope must re-queue nobody, but sending students today and tutors
   // tomorrow are two different actions, not a repeat of one.
   return `rewind-holiday-${scope}-${new Date().getFullYear()}`;
 }
 
-type Recipient = {
-  userId: string;
-  name: string | null;
-  email: string | null;
-  role: "student" | "tutor";
-  /** Opted out of behaviour tracking — gets the no-card fallback, never their real numbers. */
-  optedOut: boolean;
-};
-
-async function collectRecipients(tenantId: string | null, scope: Scope): Promise<Recipient[]> {
-  const tenantFilter = tenantId ? { tenantId } : {};
-  const [students, lecturers] = await Promise.all([
-    scope === "tutors"
-      ? []
-      : prisma.student.findMany({
-          where: { user: tenantFilter },
-          select: { user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } } },
-        }),
-    scope === "students"
-      ? []
-      : prisma.lecturer.findMany({
-          where: { user: tenantFilter },
-          select: { user: { select: { id: true, name: true, email: true, analyticsOptOutAt: true } } },
-        }),
-  ]);
-
-  const people: Recipient[] = [];
-  for (const s of students) {
-    if (!s.user.email) continue;
-    people.push({
-      userId: s.user.id,
-      name: s.user.name,
-      email: s.user.email,
-      role: "student",
-      optedOut: Boolean(s.user.analyticsOptOutAt),
-    });
-  }
-  for (const l of lecturers) {
-    if (!l.user.email) continue;
-    people.push({
-      userId: l.user.id,
-      name: l.user.name,
-      email: l.user.email,
-      role: "tutor",
-      optedOut: Boolean(l.user.analyticsOptOutAt),
-    });
-  }
-  return people;
-}
-
-/**
- * A card worth sending — nobody gets told "0 classes this year" over the
- * holidays. `data.photoUrl` and `data.avatarColor` are already vetted by
- * getRewindData (src/lib/rewind.ts calls isUsableProfilePhoto on the way in),
- * so nothing here re-checks a photo or re-derives a colour — there is exactly
- * one place that decides whether a photo is good enough to show.
- */
-async function cardFor(person: Recipient) {
-  if (person.optedOut) return null;
-  const data = await getRewindData(person.userId, person.role);
-  return data && data.classesCount > 0 ? data : null;
-}
-
 export async function GET(request: Request) {
   const gate = await requireCapability("growth");
   if (!gate.ok) return gate.response;
 
-  const scope = parseScope(new URL(request.url).searchParams.get("scope"));
+  const scope = parseRewindCampaignScope(new URL(request.url).searchParams.get("scope"));
   const [people, alreadySentCount] = await Promise.all([
-    collectRecipients(gate.session.user.tenantId ?? null, scope),
+    collectRewindCampaignRecipients(gate.session.user.tenantId ?? null, scope),
     // Lets the panel say "already sent" on a reload instead of looking like a
     // fresh, unsent campaign — the send itself is idempotent (dedupeKey), but
     // the admin UI had no memory of that fact across a page load, which is
@@ -129,7 +70,7 @@ export async function GET(request: Request) {
   let previewHtml: string | null = null;
   let previewName: string | null = null;
   if (sample) {
-    const data = await cardFor(sample);
+    const data = await rewindCardFor(sample);
     previewHtml = renderRewindHolidayEmail({
       recipientName: sample.name,
       data,
@@ -155,8 +96,8 @@ export async function POST(request: Request) {
   const gate = await requireCapability("growth");
   if (!gate.ok) return gate.response;
 
-  const scope = parseScope(new URL(request.url).searchParams.get("scope"));
-  const people = await collectRecipients(gate.session.user.tenantId ?? null, scope);
+  const scope = parseRewindCampaignScope(new URL(request.url).searchParams.get("scope"));
+  const people = await collectRewindCampaignRecipients(gate.session.user.tenantId ?? null, scope);
   if (people.length === 0) return NextResponse.json({ queued: 0, skipped: 0 });
 
   // Chunked and parallel, not one-by-one — building a real card does a real
@@ -168,7 +109,7 @@ export async function POST(request: Request) {
     const batch = people.slice(offset, offset + SEND_CHUNK);
     await Promise.all(
       batch.map(async (person) => {
-        const data = await cardFor(person);
+        const data = await rewindCardFor(person);
         cardByUserId.set(
           person.userId,
           renderRewindHolidayEmail({

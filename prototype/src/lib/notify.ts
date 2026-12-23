@@ -165,6 +165,13 @@ export type NotifyInput = {
    * Returning null falls back to the standard template for that recipient.
    */
   emailHtmlFor?: (recipient: { id: string; email: string; name: string | null }) => string | null;
+
+  /**
+   * Per-recipient subject line, for a campaign where the subject itself is
+   * personalised (a real stat, a real name) rather than one line shared by
+   * the whole batch. Returning null/undefined falls back to `title`.
+   */
+  emailSubjectFor?: (recipient: { id: string; email: string; name: string | null }) => string | null | undefined;
 };
 
 export type NotifyResult = {
@@ -454,7 +461,8 @@ export async function notify(input: NotifyInput): Promise<NotifyResult> {
 
         await queueEmail({
           to: person.email,
-          subject: input.title,
+          subject:
+            input.emailSubjectFor?.({ id: person.id, email: person.email, name: person.name }) ?? input.title,
           html:
             custom ??
             renderNotificationEmail({

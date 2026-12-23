@@ -55,7 +55,16 @@ type Scope = "students" | "tutors";
  * Two of these, side by side, means each send is a deliberate, separate
  * click — never a shared action that could reach the wrong group.
  */
-function ScopePanel({ scope, label }: { scope: Scope; label: string }) {
+function ScopePanel({
+  scope,
+  label,
+  endpoint = "/api/admin/campaigns/rewind/holiday-email",
+}: {
+  scope: Scope;
+  label: string;
+  /** Which campaign this panel sends — the holiday email by default, the share nudge route otherwise. */
+  endpoint?: string;
+}) {
   const [preview, setPreview] = useState<HolidayPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(false);
@@ -68,7 +77,7 @@ function ScopePanel({ scope, label }: { scope: Scope; label: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/campaigns/rewind/holiday-email?scope=${scope}`, { cache: "no-store" });
+      const res = await fetch(`${endpoint}?scope=${scope}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Could not load the preview");
       setPreview(await res.json());
     } catch (loadError) {
@@ -76,7 +85,7 @@ function ScopePanel({ scope, label }: { scope: Scope; label: string }) {
     } finally {
       setLoading(false);
     }
-  }, [scope]);
+  }, [scope, endpoint]);
 
   useEffect(() => {
     void loadPreview();
@@ -88,7 +97,7 @@ function ScopePanel({ scope, label }: { scope: Scope; label: string }) {
     setSending(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/campaigns/rewind/holiday-email?scope=${scope}`, { method: "POST" });
+      const res = await fetch(`${endpoint}?scope=${scope}`, { method: "POST" });
       if (!res.ok) throw new Error("The send did not go through");
       const body = await res.json();
       setSentCount(body.queued ?? 0);
@@ -260,6 +269,86 @@ function HolidayCampaignPanel() {
   );
 }
 
+/**
+ * THE SHARE NUDGE — a different email, only for whoever hasn't shared yet.
+ *
+ * The holiday send above reached everyone; very few of those opens turned
+ * into an actual share, which is the number this campaign exists to move.
+ * This panel sends a second, deliberately different email (bold single-stat
+ * design, Spotify-Wrapped style — see rewind-share-nudge-email.ts) only to
+ * people with no "shared" RewindEvent yet — the audience filter lives
+ * server-side (share-nudge/route.ts), so anyone who already posted theirs is
+ * never bothered twice.
+ */
+function ShareNudgeCampaignPanel() {
+  const [testEmail, setTestEmail] = useState("");
+  const [testRole, setTestRole] = useState<"student" | "tutor">("student");
+  const [testSending, setTestSending] = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
+
+  async function sendTest() {
+    setTestSending(true);
+    setTestResult(null);
+    try {
+      const res = await fetch("/api/admin/campaigns/rewind/share-nudge/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: testEmail, role: testRole }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.sent) throw new Error(body.error || "The test send did not go through");
+      setTestResult(`Sent to ${testEmail}${body.sampleName ? ` — ${body.sampleName}'s card, as the sample` : ""}.`);
+    } catch (testError) {
+      setTestResult(testError instanceof Error ? `Failed: ${testError.message}` : "The test send did not go through");
+    } finally {
+      setTestSending(false);
+    }
+  }
+
+  return (
+    <section className="rounded-3xl border-2 border-[#E91E8C]/40 bg-gradient-to-br from-[#E91E8C]/10 to-transparent p-6 shadow-sm">
+      <h2 className="text-lg font-bold">Send the share nudge</h2>
+      <p className="mt-1 max-w-[60ch] text-sm text-[var(--muted)]">
+        A different email, only for people who haven't shared yet — one real, flattering stat as the whole headline
+        (Spotify-Wrapped style), and a single tap straight back to their own card, ready to post. Anyone who has
+        already shared is automatically left out, so this never repeats itself at them.
+      </p>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+        <select
+          value={testRole}
+          onChange={(e) => setTestRole(e.target.value as "student" | "tutor")}
+          className="rounded-lg border border-[var(--border)] bg-transparent px-2 py-1.5 text-sm"
+        >
+          <option value="student">Student sample</option>
+          <option value="tutor">Tutor sample</option>
+        </select>
+        <input
+          type="email"
+          value={testEmail}
+          onChange={(e) => setTestEmail(e.target.value)}
+          placeholder="your@email.com"
+          className="min-w-[220px] flex-1 rounded-lg border border-[var(--border)] bg-transparent px-3 py-1.5 text-sm"
+        />
+        <button
+          type="button"
+          disabled={testSending || !testEmail}
+          onClick={() => void sendTest()}
+          className="rounded-full border border-[#E91E8C]/50 bg-[#E91E8C]/10 px-4 py-1.5 text-sm font-bold text-[#E91E8C] disabled:opacity-50"
+        >
+          {testSending ? "Sending…" : "Send test to this address"}
+        </button>
+        {testResult ? <span className="text-xs text-[var(--muted)]">{testResult}</span> : null}
+      </div>
+
+      <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start">
+        <ScopePanel scope="students" label="Students" endpoint="/api/admin/campaigns/rewind/share-nudge" />
+        <ScopePanel scope="tutors" label="Tutors" endpoint="/api/admin/campaigns/rewind/share-nudge" />
+      </div>
+    </section>
+  );
+}
+
 function ago(iso: string | null) {
   if (!iso) return "—";
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -337,6 +426,7 @@ export default function RewindCampaignPage() {
         </div>
 
         <HolidayCampaignPanel />
+        <ShareNudgeCampaignPanel />
 
         <div className="grid grid-cols-3 gap-4 sm:max-w-md">
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-alt)] p-4">
