@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
         where: { ...(where as Record<string, unknown>), status: "active" } as never,
         select: {
           id: true,
+          branchId: true,
           level: true,
           sessionSlot: true,
           signupSet: true,

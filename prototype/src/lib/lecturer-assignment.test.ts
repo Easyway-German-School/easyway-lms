@@ -300,6 +300,18 @@ describe("per-group batch", () => {
     ).toBe(true);
   });
 
+  it("a caller that never selected branchId is not stricter than before — a batch-pinned group still matches", () => {
+    // Several roster routes select `branch: { select: { name: true } } }`
+    // instead of `branchId` directly, leaving it undefined on the row.
+    const noBranchIdSelected = { level: "A1", sessionSlot: "afternoon", admission: { batch: "September" } };
+    expect(belongsToLecturer(twoGroups, "lec-1", noBranchIdSelected)).toBe(true);
+  });
+
+  it("a genuinely different branch (branchId selected and real) still does not match", () => {
+    const otherBranch = { branchId: "b2", level: "A1", sessionSlot: "afternoon", admission: { batch: "September" } };
+    expect(belongsToLecturer(twoGroups, "lec-1", otherBranch)).toBe(false);
+  });
+
   it("drops a named student after a level and intake move outside the tutor's assigned groups", () => {
     const wrongMonthButNamed = {
       tutorId: "lec-1",

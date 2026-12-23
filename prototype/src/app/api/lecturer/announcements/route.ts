@@ -54,6 +54,7 @@ async function reachableStudents(lecturer: AssignmentSource & { id: string }) {
     where: { ...(where as Record<string, unknown>), status: "active" } as never,
     select: {
       id: true,
+      branchId: true,
       level: true,
       sessionSlot: true,
       signupSet: true,
