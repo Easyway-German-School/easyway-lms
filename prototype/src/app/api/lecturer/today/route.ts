@@ -92,6 +92,7 @@ export async function GET() {
               branchId: true,
               level: true,
               sessionSlot: true,
+              signupSet: true,
               tutorId: true,
               admission: true,
               classType: true,

@@ -83,6 +83,7 @@ export async function resolveRoster(userId: string): Promise<Roster> {
       userId: true,
       level: true,
       sessionSlot: true,
+      signupSet: true,
       studentCode: true,
       branchId: true,
       admission: true,

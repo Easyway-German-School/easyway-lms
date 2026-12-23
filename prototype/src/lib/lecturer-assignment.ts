@@ -478,6 +478,28 @@ export function hasBatchConstraint(assignment: LecturerAssignment): boolean {
   return assignment.batches.length > 0 || assignment.groups.some((group) => Boolean(group.batch));
 }
 
+/** Does any teaching group pin this tutor to one set of a split cohort? */
+export function hasSetConstraint(assignment: LecturerAssignment): boolean {
+  return assignment.groups.some((group) => Boolean(group.set));
+}
+
+/**
+ * Is a group pinned to one set of a split cohort (see lib/batch-splitting.ts)
+ * still a match for this student? `undefined` means the caller's query never
+ * selected `signupSet` at all — most of the tutor-facing roster routes
+ * predate split cohorts and do not carry it — and an unselected field must
+ * read as "compatible", never as "this student has no set", or every one of
+ * those routes would show nobody at all the moment a single group gets
+ * pinned. `null` is a real answer (this student's cohort was never split, or
+ * splitting was off when they signed up) and a set-pinned group correctly
+ * excludes it, the same way it excludes the other set.
+ */
+function setCompatible(groupSet: string | undefined, studentSet: string | null | undefined): boolean {
+  if (!groupSet) return true;
+  if (studentSet === undefined) return true;
+  return groupSet === studentSet;
+}
+
 /**
  * The in-memory half of the same question, applied after the rows come back.
  *
@@ -552,17 +574,31 @@ export function belongsToLecturer(
       return false;
     }
 
-    if (!hasBatchConstraint(assignment)) return true;
-    const batch = admissionBatch(student.admission);
-    if (!batch) return false;
-    if (assignment.groups.length && level) {
+    if (hasBatchConstraint(assignment)) {
+      const batch = admissionBatch(student.admission);
+      if (!batch) return false;
+      if (assignment.groups.length && level) {
+        return assignment.groups.some(
+          (group) =>
+            group.level.toUpperCase() === level &&
+            (!group.batch || group.batch.toLowerCase() === batch) &&
+            setCompatible(group.set, student.signupSet),
+        );
+      }
+      return matchesBatch(assignment, student.admission);
+    }
+
+    // No batch pin anywhere, but a group IS pinned to one set of a split
+    // cohort (see lib/batch-splitting.ts) — a named link must retire the same
+    // way it would for a stale batch, once the office moves this student to
+    // the other set.
+    if (hasSetConstraint(assignment) && assignment.groups.length && level) {
       return assignment.groups.some(
-        (group) =>
-          group.level.toUpperCase() === level &&
-          (!group.batch || group.batch.toLowerCase() === batch),
+        (group) => group.level.toUpperCase() === level && setCompatible(group.set, student.signupSet),
       );
     }
-    return matchesBatch(assignment, student.admission);
+
+    return true;
   }
 
   const pinnedGroups = assignment.groups.filter((group) => Boolean(group.batch) || Boolean(group.set));
@@ -577,7 +613,7 @@ export function belongsToLecturer(
         eq(group.level, student.level) &&
         eq(group.sessionSlot, student.sessionSlot) &&
         (!group.batch || group.batch.toLowerCase() === studentBatch) &&
-        (!group.set || group.set === student.signupSet),
+        setCompatible(group.set, student.signupSet),
     );
   }
 
@@ -631,7 +667,7 @@ export function assignmentMatchesStudent(
           group.branchId === student.branchId &&
           group.level.toUpperCase() === level &&
           group.sessionSlot.toLowerCase() === sessionSlot &&
-          (!group.set || group.set === (student.signupSet ?? null)),
+          setCompatible(group.set, student.signupSet),
       )
     : Boolean(student.branchId) &&
       assignment.branchIds.includes(student.branchId as string) &&

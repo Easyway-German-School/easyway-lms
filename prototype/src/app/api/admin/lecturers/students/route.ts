@@ -76,6 +76,7 @@ const STUDENT_SHAPE = {
   branchId: true,
   level: true,
   sessionSlot: true,
+  signupSet: true,
   classType: true,
   pathway: true,
   deliveryMode: true,

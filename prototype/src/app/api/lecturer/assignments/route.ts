@@ -30,6 +30,7 @@ const assignmentAudienceStudentSelect = {
   branchId: true,
   level: true,
   sessionSlot: true,
+  signupSet: true,
   classType: true,
   coTutors: { select: { lecturerId: true } },
   user: { select: { name: true } },
@@ -415,6 +416,7 @@ async function resolveTargets(
       branchId: true,
       level: true,
       sessionSlot: true,
+      signupSet: true,
       classType: true,
     },
   });

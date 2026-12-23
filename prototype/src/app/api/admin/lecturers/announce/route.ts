@@ -44,6 +44,7 @@ export async function POST(request: NextRequest) {
           id: true,
           level: true,
           sessionSlot: true,
+          signupSet: true,
           classType: true,
           deliveryMode: true,
           admission: true,

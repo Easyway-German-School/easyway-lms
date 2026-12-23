@@ -167,6 +167,7 @@ export async function POST(req: NextRequest) {
         branchId: true,
         level: true,
         sessionSlot: true,
+        signupSet: true,
         classesStartedAt: true,
         createdAt: true,
         classType: true,

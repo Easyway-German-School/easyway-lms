@@ -58,6 +58,7 @@ const STUDENT_SELECT = {
   branchId: true,
   level: true,
   sessionSlot: true,
+  signupSet: true,
   classType: true,
   deliveryMode: true,
   hybridOnlineSlot: true,
@@ -71,6 +72,7 @@ type NamedStudent = {
   branchId: string | null;
   level: string;
   sessionSlot: string;
+  signupSet?: string | null;
   classType: string;
   deliveryMode: string;
   hybridOnlineSlot: string | null;
@@ -102,6 +104,7 @@ function asLinkStudent(student: NamedStudent): LinkStudent {
     branchId: student.branchId,
     level: student.level,
     sessionSlot: student.sessionSlot,
+    signupSet: student.signupSet ?? null,
     classType: student.classType,
     deliveryMode: student.deliveryMode,
     hybridOnlineSlot: student.hybridOnlineSlot,
