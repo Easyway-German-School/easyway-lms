@@ -29,6 +29,7 @@ import { intakeMonthKey, startDayFor } from "@/lib/intake";
 import { instantToZonedParts, zonedTimeToInstant } from "@/lib/school-time";
 import { resolveUpcomingBatch } from "@/lib/batch-reservation";
 import { HYBRID_SESSION_SLOTS } from "@/lib/hybrid-combo";
+import { SET_LETTERS } from "@/lib/batch-splitting";
 import { closeOpenEnrolment, openEnrolment, type EnrolmentOutcome } from "@/lib/student-enrolment";
 import {
   buildRosterWhereClause,
@@ -584,6 +585,23 @@ export async function PATCH(request: Request) {
   const hybridOnlineSlot = ["morning", "evening"].includes(String(body.hybridOnlineSlot))
     ? String(body.hybridOnlineSlot)
     : undefined;
+  // Which set of a SPLIT cohort this student is in (see lib/batch-splitting.ts)
+  // — a hand move from Set A to Set B, or back to no set at all. "" clears it;
+  // left out of the body entirely, it is untouched by an unrelated edit.
+  const signupSet =
+    body.signupSet === undefined
+      ? undefined
+      : body.signupSet === null || body.signupSet === ""
+        ? null
+        : typeof body.signupSet === "string" && (SET_LETTERS as readonly string[]).includes(body.signupSet.toUpperCase())
+          ? body.signupSet.toUpperCase()
+          : "invalid";
+  if (signupSet === "invalid") {
+    return NextResponse.json(
+      { error: `Set must be one of ${SET_LETTERS.join(", ")}, or empty to clear it.` },
+      { status: 400 },
+    );
+  }
   const newPassword = typeof body.password === "string" ? body.password : "";
   const pathway = typeof body.pathway === "string" && body.pathway.trim() ? body.pathway.trim() : undefined;
   // Only touched when the key is present at all, so an edit that isn't about
@@ -745,6 +763,7 @@ export async function PATCH(request: Request) {
       sessionSlot?: string;
       deliveryMode?: string;
       hybridOnlineSlot?: string;
+      signupSet?: string | null;
       pathway?: string;
       tags?: string[];
       classesStartedAt?: Date | null;
@@ -896,6 +915,7 @@ export async function PATCH(request: Request) {
     if (status) updateStudent.status = status;
     if (classType) updateStudent.classType = classType;
     if (sessionSlot) updateStudent.sessionSlot = sessionSlot;
+    if (signupSet !== undefined) updateStudent.signupSet = signupSet;
     // A legacy mismatch survives unrelated edits. Any new/changed hybrid
     // assignment must use the same supported time for both attendance modes.
     const effectiveDeliveryMode = updateStudent.deliveryMode ?? student.deliveryMode;
