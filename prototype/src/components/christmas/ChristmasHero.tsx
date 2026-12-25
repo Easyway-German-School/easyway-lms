@@ -2,7 +2,7 @@
 
 import { useSession } from "next-auth/react";
 import { useState } from "react";
-import Mascot from "@/components/Mascot";
+import Mascot, { type MascotMood } from "@/components/Mascot";
 import ChristmasCard from "@/components/christmas/ChristmasCard";
 import { SnowBank, SnowScene } from "@/components/christmas/ChristmasDecor";
 import ChristmasDialog from "@/components/christmas/ChristmasDialog";
@@ -16,6 +16,9 @@ const LINES: Record<Portal, string> = {
   admin: "Thank you for keeping the whole school running this year. Enjoy the day.",
   parent: "Thank you for trusting us with your family's German this year. Enjoy the day together.",
 };
+
+/** A different Becca for each portal. */
+const POSES: Record<Portal, MascotMood> = { student: "cocky", tutor: "presenting", admin: "celebrating", parent: "greeting" };
 
 /** The Christmas card at the top of each portal's home page. */
 export default function ChristmasHero({ portal, className = "" }: { portal: Portal; className?: string }) {
@@ -50,7 +53,7 @@ export default function ChristmasHero({ portal, className = "" }: { portal: Port
             </button>
           )}
         </div>
-        <Mascot mood="celebrating" className="!absolute bottom-1 right-1 h-36 w-36 sm:right-6 sm:h-44 sm:w-56" />
+        <Mascot mood={POSES[portal]} className="!absolute bottom-1 right-1 h-36 w-36 sm:right-6 sm:h-44 sm:w-56" />
         <SnowBank className="absolute inset-x-0 -bottom-px h-6 w-full sm:h-8" />
       </div>
       {who && (

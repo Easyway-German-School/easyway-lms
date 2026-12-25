@@ -64,10 +64,33 @@ export const CHRISTMAS_WORDS: ChristmasWord[] = [
   { word: "Sternstunde", say: "SHTAIRN-shtoon-duh", meaning: "A shining moment you never forget." },
 ];
 
-export function christmasWordFor(seed: string): ChristmasWord {
+function hashOf(seed: string): number {
   let hash = 0;
   for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return CHRISTMAS_WORDS[hash % CHRISTMAS_WORDS.length];
+  return hash;
+}
+
+export function christmasWordFor(seed: string): ChristmasWord {
+  return CHRISTMAS_WORDS[hashOf(seed) % CHRISTMAS_WORDS.length];
+}
+
+/**
+ * The Beccas somebody can put on their card. `height` is how tall she stands
+ * on it, and `bottom` where that ends: the half-length poses are cut off flat,
+ * so they stand deeper in the snow to hide it.
+ */
+export type CardPose = { id: string; label: string; src: string; height: number; bottom: number };
+
+export const CARD_POSES: CardPose[] = [
+  { id: "dancing", label: "Dancing", src: "/mascot/xmas/becca-celebrating.webp", height: 900, bottom: 1616 },
+  { id: "rocking", label: "Rock on", src: "/mascot/xmas/becca-cocky-bust.webp", height: 880, bottom: 1640 },
+  { id: "waving", label: "Waving", src: "/mascot/xmas/becca-bust.webp", height: 850, bottom: 1640 },
+  { id: "cool", label: "Arms crossed", src: "/mascot/xmas/becca-presenting-bust.webp", height: 920, bottom: 1650 },
+];
+
+/** Where they start. Spread across people, so a WhatsApp feed is not one picture over and over. */
+export function cardPoseFor(seed: string): CardPose {
+  return CARD_POSES[hashOf(`pose-${seed}`) % CARD_POSES.length];
 }
 
 /** The name on the card. Shouted signups ("JASON") are calmed down, since people post this. */

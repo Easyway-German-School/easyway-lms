@@ -1,4 +1,4 @@
-import { christmasCardName, christmasWordFor, seasonGreeting } from "@/lib/christmas";
+import { christmasCardName, christmasWordFor, seasonGreeting, type CardPose } from "@/lib/christmas";
 
 /**
  * THE PRESENT: a 1080x1920 Christmas card with the person's own name, sized
@@ -21,8 +21,8 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export async function drawChristmasCard(who: string, fullName?: string | null): Promise<File> {
-  const [becca, logo] = await Promise.all([loadImage("/mascot/xmas/becca-celebrating.webp"), loadImage("/logo-mark.png")]);
+export async function drawChristmasCard(who: string, fullName: string | null | undefined, pose: CardPose): Promise<File> {
+  const [becca, logo] = await Promise.all([loadImage(pose.src), loadImage("/logo-mark.png")]);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -112,9 +112,9 @@ export async function drawChristmasCard(who: string, fullName?: string | null): 
     shape("M0-54 14-30Q5-36 0-31-5-36-14-30Z", "rgba(234,244,244,0.85)", x, y, s);
   }
   shape("M0 124C80 96 170 126 260 112S420 104 480 118V360H0Z", "#DCEBEE", 0, 1250, 2.25);
-  const beccaHeight = 900;
-  const beccaWidth = (beccaHeight * becca.naturalWidth) / becca.naturalHeight;
-  ctx.drawImage(becca, (W - beccaWidth) / 2, 716, beccaWidth, beccaHeight);
+  const beccaWidth = (pose.height * becca.naturalWidth) / becca.naturalHeight;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(becca, (W - beccaWidth) / 2, pose.bottom - pose.height, beccaWidth, pose.height);
   shape("M0 18C90 2 190 24 290 12S420 6 480 16V240H0Z", "#ffffff", 0, 1540, 2.25);
 
   // Their word, written on the snow.

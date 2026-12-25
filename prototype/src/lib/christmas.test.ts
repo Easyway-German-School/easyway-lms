@@ -2,6 +2,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  CARD_POSES,
+  cardPoseFor,
   christmasCardName,
   christmasPopupKey,
   festiveBecca,
@@ -64,5 +66,22 @@ describe("the name on the Christmas card", () => {
   it("never prints an email address or an empty name", () => {
     expect(christmasCardName("someone@example.com")).toBe("");
     expect(christmasCardName(null)).toBe("");
+  });
+});
+
+describe("the Becca on the card", () => {
+  it("only offers pictures that exist", () => {
+    for (const pose of CARD_POSES) expect(existsSync(join(process.cwd(), "public", pose.src))).toBe(true);
+  });
+
+  it("starts the same person on the same pose, and spreads people out", () => {
+    expect(cardPoseFor("someone")).toBe(cardPoseFor("someone"));
+    const counts = new Map<string, number>();
+    for (let i = 0; i < 400; i++) {
+      const { id } = cardPoseFor(`user-${i}`);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(CARD_POSES.length);
+    for (const count of counts.values()) expect(count).toBeGreaterThan(50);
   });
 });
