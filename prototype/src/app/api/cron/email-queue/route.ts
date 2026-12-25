@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
       async () => await drainQueue(Number.isFinite(limit) ? limit : 50),
     );
     // Vercel only runs the fast tick hourly, and a Christmas greeting should land on
-    // Christmas. This scheduler comes round every 15 minutes, so it sends a batch too.
+    // Christmas. Each run of this one sends a batch too, including runs started by hand.
     // Does nothing outside 25 and 26 December 2026, and nobody can be sent two.
     // After the response, because the scheduler hangs up at 60 seconds.
     if (caller === "scheduler") {
