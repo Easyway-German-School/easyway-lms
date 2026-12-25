@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminShell from "@/components/AdminShell";
 import StatCard from "@/components/StatCard";
 import { LEVELS } from "@/lib/levels";
@@ -81,6 +81,15 @@ function isInternal(body: string) {
   return body === "internal";
 }
 
+/** The school's own candidate CSV — filtered to exactly what a tile counts. */
+function candidateExportUrl(filter?: { payment?: string; status?: string }): string {
+  const params = new URLSearchParams();
+  if (filter?.payment) params.set("payment", filter.payment);
+  if (filter?.status) params.set("status", filter.status);
+  const q = params.toString();
+  return q ? `/api/admin/exams/export?${q}` : "/api/admin/exams/export";
+}
+
 export default function AdminExamsPage() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
@@ -122,6 +131,18 @@ export default function AdminExamsPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const candidateStats = useMemo(() => {
+    const all = exams.flatMap((e) => e.registrations);
+    return {
+      total: all.length,
+      paid: all.filter((r) => r.paymentStatus === "paid").length,
+      pending: all.filter((r) => r.paymentStatus === "unpaid").length,
+      waived: all.filter((r) => r.paymentStatus === "waived").length,
+      active: all.filter((r) => r.status !== "cancelled").length,
+      cancelled: all.filter((r) => r.status === "cancelled").length,
+    };
+  }, [exams]);
 
   async function create() {
     setBusy(true);
@@ -226,6 +247,55 @@ export default function AdminExamsPage() {
             Skill averages (internal, graded sittings) — Lesen {stats.avgReading} · Hören {stats.avgListening} ·
             Schreiben {stats.avgWriting} · Sprechen {stats.avgSpeaking}
           </p>
+        )}
+
+        {exams.length > 0 && (
+          <section className="mb-6 rounded-xl border bg-[var(--surface)] p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold uppercase tracking-[0.18em] text-[var(--muted)]">Candidates</h2>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  Export the school&apos;s own booking record as a CSV — click a tile to export just those candidates.
+                </p>
+              </div>
+              <a
+                href={candidateExportUrl()}
+                className="rounded-full border px-4 py-2 text-xs font-semibold text-[var(--foreground)] transition hover:bg-[var(--surface-alt)]"
+              >
+                Export all ({candidateStats.total})
+              </a>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <a
+                href={candidateExportUrl({ payment: "paid" })}
+                className="rounded-xl border px-4 py-3 text-center transition hover:bg-[var(--surface-alt)]"
+              >
+                <span className="block text-2xl font-bold text-emerald-600">{candidateStats.paid}</span>
+                <span className="block text-xs text-[var(--muted)]">Paid</span>
+              </a>
+              <a
+                href={candidateExportUrl({ payment: "unpaid" })}
+                className="rounded-xl border px-4 py-3 text-center transition hover:bg-[var(--surface-alt)]"
+              >
+                <span className="block text-2xl font-bold text-amber-600">{candidateStats.pending}</span>
+                <span className="block text-xs text-[var(--muted)]">Pending payment</span>
+              </a>
+              <a
+                href={candidateExportUrl({ status: "active" })}
+                className="rounded-xl border px-4 py-3 text-center transition hover:bg-[var(--surface-alt)]"
+              >
+                <span className="block text-2xl font-bold text-blue-600">{candidateStats.active}</span>
+                <span className="block text-xs text-[var(--muted)]">Active candidates</span>
+              </a>
+              <a
+                href={candidateExportUrl({ status: "cancelled" })}
+                className="rounded-xl border px-4 py-3 text-center transition hover:bg-[var(--surface-alt)]"
+              >
+                <span className="block text-2xl font-bold text-rose-600">{candidateStats.cancelled}</span>
+                <span className="block text-xs text-[var(--muted)]">Cancelled</span>
+              </a>
+            </div>
+          </section>
         )}
 
         {error && <div className="mb-4 rounded bg-red-100 p-4 text-red-700">{error}</div>}
