@@ -118,7 +118,7 @@ export default function ChristmasMoment() {
               <SnowBank className="absolute inset-x-0 -bottom-px h-9 w-full" />
             </div>
 
-            <div className="bg-white px-6 pb-6 pt-1 text-[#14231E]">
+            <div className="relative bg-white px-6 pb-6 pt-1 text-[#14231E]">
               <p className="text-sm font-semibold text-[#0F6B4A]">Merry Christmas{first ? `, ${first}` : ""}</p>
               <h2 id="christmas-title" className="mt-0.5 flex items-center justify-center gap-2 text-[1.75rem] font-extrabold leading-tight tracking-tight">
                 Frohe Weihnachten!
