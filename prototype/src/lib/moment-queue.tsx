@@ -107,6 +107,7 @@ export type MomentId =
   | "payment-success"
   | "result-report"
   | "welcome-tour"
+  | "christmas"
   | "goal"
   | "login-upgrade"
   | "hybrid-combo"
@@ -154,6 +155,17 @@ export const MOMENTS: Record<MomentId, Definition> = {
     kind: "modal",
     dockLabel: "Show me around",
     dockBlurb: "The forty-second walk through your portal.",
+  },
+  /**
+   * Becca's Merry Christmas, once a year. Above everything but a payment
+   * result and the first-visit tour: a greeting that waits behind chores
+   * until the 27th is not a greeting. See christmas/ChristmasMoment.tsx.
+   */
+  christmas: {
+    priority: 85,
+    kind: "modal",
+    dockLabel: "Merry Christmas",
+    dockBlurb: "Becca has a present for you.",
   },
   goal: {
     priority: 80,

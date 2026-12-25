@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useBranding } from "@/components/BrandingProvider";
+import { SantaHat } from "@/components/christmas/ChristmasDecor";
+import { isChristmasSeason } from "@/lib/christmas";
 
 /**
  * The school's logo.
@@ -67,7 +69,18 @@ function Monogram({
   );
 }
 
-export default function BrandLogo({
+/** The logo, with a Santa hat on its emblem at Christmas. */
+export default function BrandLogo(props: { variant?: "wordmark" | "mark"; className?: string }) {
+  if (!isChristmasSeason()) return <Logo {...props} />;
+  return (
+    <span className="relative inline-flex max-w-full align-middle">
+      <Logo {...props} />
+      <SantaHat className="absolute -left-1 -top-2 h-4 w-5 -rotate-[14deg]" />
+    </span>
+  );
+}
+
+function Logo({
   variant = "wordmark",
   className,
 }: {

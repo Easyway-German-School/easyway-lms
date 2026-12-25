@@ -184,7 +184,7 @@ export default function LecturerDashboard() {
 
   return (
     <LecturerShell>
-      <div className="h-screen overflow-y-auto">
+      <div className="min-h-screen">
         {/* Header */}
         <div className="bg-gradient-to-r from-[var(--accent)]/20 to-transparent p-6 border-b border-[var(--border)]">
           <div className="max-w-7xl">

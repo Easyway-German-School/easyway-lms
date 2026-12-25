@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Mascot from "@/components/Mascot";
 import { MailIcon } from "@/components/icons";
+import { isChristmasPopupTime } from "@/lib/christmas";
 import { setMomentPreempted } from "@/lib/moment-queue";
 
 const RECIPIENT = "precious.okoro@easywaylanguageschool.com";
@@ -77,6 +78,9 @@ export default function StudentClassConcernPrompt({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    // Not over Christmas: a complaints form is no way to greet anybody. The
+    // sidebar button still opens it, and the reminder comes back afterwards.
+    if (isChristmasPopupTime()) return;
 
     const lastReminder = Number(window.localStorage.getItem(REMINDER_KEY) ?? "0");
     const isDue = !lastReminder || Date.now() - lastReminder >= REMINDER_MS;

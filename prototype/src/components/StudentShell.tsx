@@ -29,6 +29,9 @@ import PortalUpdates from "@/components/PortalUpdates";
 import ReferralPromotionMoment from "@/components/ReferralPromotionMoment";
 import HelpLauncher from "@/components/HelpLauncher";
 import BrandLogo from "@/components/BrandLogo";
+import { ChristmasLights } from "@/components/christmas/ChristmasDecor";
+import ChristmasHero from "@/components/christmas/ChristmasHero";
+import ChristmasMoment from "@/components/christmas/ChristmasMoment";
 import LiveClassCall from "@/components/live/LiveClassCall";
 import MomentDock from "@/components/MomentDock";
 import GameTurnToast from "@/components/GameTurnToast";
@@ -552,7 +555,10 @@ function StudentShellBody({ children }: { children: React.ReactNode }) {
 
           <ThemeToggle variant="compact" />
           <NotificationCenter />
+          <ChristmasLights />
         </header>
+
+        {pathname === "/dashboard" && <ChristmasHero portal="student" className="mx-auto w-full max-w-7xl px-4 pb-6 pt-7 sm:px-6 lg:px-8" />}
 
         {portalPaused ? (
           <PortalPausedScreen />
@@ -719,6 +725,7 @@ function StudentShellBody({ children }: { children: React.ReactNode }) {
         See PortalUpdates for why the card carries the real message text.
       */}
       <PortalUpdates />
+      <ChristmasMoment />
       <ReferralPromotionMoment />
 
       {/* Whatever the queue held back. Bottom left, because the community
