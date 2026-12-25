@@ -28,7 +28,7 @@ const WORKERS = 5;
 /** The fast cron is cut off at 60s. Whatever is left stays queued for the ordinary drain. */
 const SEND_FOR_MS = 35_000;
 
-export const CHRISTMAS_SUBJECT = "Frohe Weihnachten from all of us at EasyWay";
+export const CHRISTMAS_SUBJECT = "Frohe Weihnachten from all of us at Easyway";
 
 type Role = "student" | "tutor";
 export type ChristmasRecipient = { userId: string; studentId: string | null; name: string | null; email: string; role: Role };
@@ -175,7 +175,7 @@ export function renderChristmasEmail(person: Pick<ChristmasRecipient, "userId" |
       </td></tr></table>
     </td></tr>
     <tr><td align="center" style="padding:26px 32px 32px;font-family:${font};">
-      <p style="margin:0;font-size:16px;line-height:24px;color:#14231E;">With love,<br /><strong>Becca and everyone at EasyWay</strong></p>
+      <p style="margin:0;font-size:16px;line-height:24px;color:#14231E;">With love,<br /><strong>Becca and everyone at Easyway</strong></p>
     </td></tr>
   </table>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
