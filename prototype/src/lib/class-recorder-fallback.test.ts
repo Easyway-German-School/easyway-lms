@@ -127,6 +127,20 @@ describe("our recorder cannot take the class", () => {
     expect(h.startEgress).not.toHaveBeenCalled();
   });
 
+  it("recorder-only means never even when the recorder itself is misconfigured (not merely unavailable)", async () => {
+    // No RECORDER_URL, no RECORDER_SHARED_SECRET, fleet mode off: recorderSelected() reads false, which used to
+    // fall straight through to LiveKit Egress with no check at all — exactly what ran up real LiveKit charges
+    // while RECORDING_BACKEND=recorder-only was believed to make that impossible.
+    process.env.RECORDING_BACKEND = "recorder-only";
+    delete process.env.RECORDER_URL;
+    delete process.env.RECORDER_SHARED_SECRET;
+    delete process.env.RECORDER_FLEET;
+    expect(await ensureRecordingStarted(input)).toBeNull();
+    expect(h.startEgress).not.toHaveBeenCalled();
+    expect(h.startRecorder).not.toHaveBeenCalled();
+    expect(h.notified).toEqual([expect.objectContaining({ severity: "critical" })]);
+  });
+
   it("the monthly budget: LiveKit recording stops once it is used up, and the admins are told", async () => {
     setEnv({ RECORDER_FALLBACK_MONTHLY_CAP_MINUTES: "600" });
     h.recordings.push({ egressId: "EG_old", roomName: "other", status: "completed", durationSeconds: 610 * 60, startedAt: new Date() });

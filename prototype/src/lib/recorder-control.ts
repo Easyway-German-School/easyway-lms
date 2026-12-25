@@ -248,6 +248,9 @@ function friendlyCreateFailure(reason: string): string {
   if (/outstanding balance/i.test(reason)) {
     return "Linode is refusing to create any recording server because the account has an outstanding balance. Pay it off on your Linode billing page — the scheduler will start servers again on its own within a few minutes once it clears.";
   }
+  if (/limit for the number of active services/i.test(reason)) {
+    return "Recording servers keep failing to start: the Linode account has hit its limit on active services. Something else on that same account (not necessarily a recorder server) is using up the quota — delete what is not needed, or ask Linode support to raise the limit. The scheduler will start servers again on its own as soon as room opens up.";
+  }
   return `Recording servers keep failing to start: ${reason}`;
 }
 
