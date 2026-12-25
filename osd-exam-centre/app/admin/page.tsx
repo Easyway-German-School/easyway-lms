@@ -9,6 +9,17 @@ import PanthexaIntakeForm from "@/components/PanthexaIntakeForm";
 import Modal from "@/components/Modal";
 import { deliveryLabel } from "@/lib/email-delivery";
 import { DEFAULT_PANTHEXA_REGISTRATION_LINK } from "@/lib/config";
+import {
+  type Filter,
+  isCancelledBooking,
+  isLiveBooking,
+  isWaitingForExam,
+  hasPanthexaLinkSent,
+  isPaid,
+  isPendingPayment,
+  hasDocumentsApproved,
+  matchesFilter,
+} from "@/lib/candidate-filters";
 
 type Booking = {
   id: string;
@@ -70,19 +81,6 @@ type Booking = {
   registrationLinkSentAt: string | null;
 };
 
-type Filter =
-  | "action"
-  | "waiting"
-  | "examWaiting"
-  | "panthexaSent"
-  | "paid"
-  | "pendingPayment"
-  | "documentsApproved"
-  | "active"
-  | "cancelled"
-  | "leads"
-  | "all";
-
 const STEP_LABEL: Record<string, string> = {
   booking_received: "Booking received (A + invoice)",
   payment_reminder: "Payment reminder",
@@ -123,28 +121,6 @@ const TONE: Record<Booking["derived"]["tone"], string> = {
 };
 
 const isoToday = () => new Date().toISOString().slice(0, 10);
-
-function isCancelledBooking(b: Pick<Booking, "status">) {
-  return b.status === "cancelled" || b.status === "no_show";
-}
-function isLiveBooking(b: Pick<Booking, "status">) {
-  return !isCancelledBooking(b);
-}
-function isWaitingForExam(b: Booking): boolean {
-  return isLiveBooking(b) && (b.derived.key === "ready_to_admit" || b.derived.key === "admitted") && !b.registrationLinkSentAt;
-}
-function hasPanthexaLinkSent(b: Booking): boolean {
-  return isLiveBooking(b) && Boolean(b.registrationLinkSentAt);
-}
-function isPaid(b: Booking): boolean {
-  return isLiveBooking(b) && b.paymentStatus === "paid";
-}
-function isPendingPayment(b: Booking): boolean {
-  return isLiveBooking(b) && (b.paymentStatus === "unpaid" || b.paymentStatus === "pending_verification");
-}
-function hasDocumentsApproved(b: Booking): boolean {
-  return isLiveBooking(b) && b.documentStatus === "approved";
-}
 
 /** Office-side version of the same candidate upload flow — for a walk-in or Panthexa candidate
  *  whose ID the office is scanning in person, rather than the candidate uploading it themselves. */
@@ -242,19 +218,7 @@ export default function AdminDashboard() {
 
   const q = query.trim().toLowerCase();
   const shown = bookings
-    .filter((b) => {
-      if (filter === "action") return isLiveBooking(b) && (b.derived.tone === "action" || b.paymentStatus === "refund_failed" || b.paymentStatus === "refund_pending");
-      if (filter === "waiting") return isLiveBooking(b) && b.derived.tone === "waiting";
-      if (filter === "examWaiting") return isWaitingForExam(b);
-      if (filter === "panthexaSent") return hasPanthexaLinkSent(b);
-      if (filter === "paid") return isPaid(b);
-      if (filter === "pendingPayment") return isPendingPayment(b);
-      if (filter === "documentsApproved") return hasDocumentsApproved(b);
-      if (filter === "active") return isLiveBooking(b);
-      if (filter === "cancelled") return isCancelledBooking(b);
-      if (filter === "leads") return isLiveBooking(b) && Boolean(b.prepInterestAt);
-      return true;
-    })
+    .filter((b) => matchesFilter(b, filter))
     .filter((b) => !q || `${b.fullName} ${b.email} ${b.phone} ${b.referenceCode} ${b.invoiceNumber ?? ""}`.toLowerCase().includes(q));
 
   const tabs: { key: Filter; label: string }[] = [
@@ -299,11 +263,18 @@ export default function AdminDashboard() {
               {t.label} <span className="ml-1 opacity-70">{counts[t.key]}</span>
             </button>
           ))}
+          <a
+            href={`/api/admin/export?filter=${filter}`}
+            title={`Every field on record for "${tabs.find((t) => t.key === filter)?.label}" — contact details, payment, documents, Panthexa reference, all of it.`}
+            className="ml-auto rounded-sm border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--navy)] hover:border-[var(--navy)]"
+          >
+            Export CSV ({counts[filter]})
+          </a>
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name, email, reference…"
-            className="ml-auto w-full rounded-sm border border-[var(--line)] bg-white px-3 py-2 text-sm sm:w-64"
+            className="w-full rounded-sm border border-[var(--line)] bg-white px-3 py-2 text-sm sm:w-64"
           />
         </div>
 
