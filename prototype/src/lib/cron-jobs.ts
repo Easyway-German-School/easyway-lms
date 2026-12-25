@@ -1,6 +1,9 @@
 import type { JobOutcome } from "@/lib/cron-lanes";
 import { sendHybridSessionPolicyNotice } from "@/lib/hybrid-session-policy-notice";
 import { sweepCertificateLevelDrift } from "@/lib/certificate-drift";
+// Static on purpose, like the one above: a lib file reached only through a lazy import() is traced as a
+// loose file, and the lift to the repo root in scripts/vercel-postbuild.mjs then fails the deploy (ENOENT).
+import { sendChristmasEmails } from "@/lib/christmas-email";
 
 /**
  * The job registry for the daily tick — extracted from /api/cron/tick so the
@@ -274,7 +277,6 @@ export async function runFastCronJobs(): Promise<{
     })(),
     // One-off, and does nothing outside 25 and 26 December 2026.
     (async () => {
-      const { sendChristmasEmails } = await import("@/lib/christmas-email");
       return sendChristmasEmails();
     })(),
   ]);
