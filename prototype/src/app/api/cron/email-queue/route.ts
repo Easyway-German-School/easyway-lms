@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { requireAuthSession } from "@/lib/auth";
+import { sendChristmasEmails } from "@/lib/christmas-email";
 import { drainQueue } from "@/lib/email-queue";
 import { adminHasCapability } from "@/lib/admin-roles";
 import { maybeUnscoped } from "@/lib/tenant/context";
@@ -14,6 +15,7 @@ import { maybeUnscoped } from "@/lib/tenant/context";
  */
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 /**
  * Which of the two callers this is, because they need different reach.
@@ -48,6 +50,17 @@ export async function POST(req: NextRequest) {
       "scheduled queue drain sends pending mail for every tenant",
       async () => await drainQueue(Number.isFinite(limit) ? limit : 50),
     );
+    // Vercel only runs the fast tick hourly, and a Christmas greeting should land on
+    // Christmas. This scheduler comes round every 15 minutes, so it sends a batch too.
+    // Does nothing outside 25 and 26 December 2026, and nobody can be sent two.
+    // After the response, because the scheduler hangs up at 60 seconds.
+    if (caller === "scheduler") {
+      after(() =>
+        maybeUnscoped(true, "the Christmas email goes to one school, found by its slug", async () => await sendChristmasEmails()).catch(
+          (error) => console.error("Christmas email failed:", error),
+        ),
+      );
+    }
     return NextResponse.json(result);
   } catch (error) {
     console.error("Email queue drain failed:", error);

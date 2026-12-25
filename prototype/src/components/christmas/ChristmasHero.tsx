@@ -1,8 +1,11 @@
 "use client";
 
 import { useSession } from "next-auth/react";
+import { useState } from "react";
 import Mascot from "@/components/Mascot";
+import ChristmasCard from "@/components/christmas/ChristmasCard";
 import { SnowBank, SnowScene } from "@/components/christmas/ChristmasDecor";
+import ChristmasDialog from "@/components/christmas/ChristmasDialog";
 import { isChristmasSeason, seasonGreeting } from "@/lib/christmas";
 
 type Portal = "student" | "tutor" | "admin" | "parent";
@@ -17,9 +20,12 @@ const LINES: Record<Portal, string> = {
 /** The Christmas card at the top of each portal's home page. */
 export default function ChristmasHero({ portal, className = "" }: { portal: Portal; className?: string }) {
   const { data: session } = useSession();
+  const [cardOpen, setCardOpen] = useState(false);
   if (!isChristmasSeason()) return null;
 
   const { german, english } = seasonGreeting();
+  const user = session?.user as { id?: string; email?: string | null; name?: string | null } | undefined;
+  const who = user?.id ?? user?.email;
   const first = session?.user?.name?.trim().split(/\s+/)[0];
 
   return (
@@ -34,10 +40,24 @@ export default function ChristmasHero({ portal, className = "" }: { portal: Port
             {first ? `, ${first}` : ""}
           </h2>
           <p className="mt-2 max-w-md text-[13px] leading-relaxed text-white/85 sm:text-[15px]">{LINES[portal]}</p>
+          {who && (
+            <button
+              type="button"
+              onClick={() => setCardOpen(true)}
+              className="mt-4 rounded-full bg-white px-4 py-2.5 text-sm font-bold text-[#0F6B4A] transition hover:brightness-95 active:scale-[0.97]"
+            >
+              Get your card
+            </button>
+          )}
         </div>
         <Mascot mood="celebrating" className="!absolute bottom-1 right-1 h-36 w-36 sm:right-6 sm:h-44 sm:w-56" />
         <SnowBank className="absolute inset-x-0 -bottom-px h-6 w-full sm:h-8" />
       </div>
+      {who && (
+        <ChristmasDialog open={cardOpen} onClose={() => setCardOpen(false)} labelledBy="christmas-card-title">
+          <ChristmasCard who={who} name={user?.name} titleId="christmas-card-title" />
+        </ChristmasDialog>
+      )}
     </section>
   );
 }
