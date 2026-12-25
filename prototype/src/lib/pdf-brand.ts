@@ -24,7 +24,7 @@ export const SCHOOL_CONTACT = {
   phones: "+234 708 900 2534, 0813 534 1671",
   phoneShort: "+234 708 900 2534",
   signatory: "Sogbesan Rebecca",
-  signatoryTitle: "Administrative Officer",
+  signatoryTitle: "Principal",
 };
 
 /**
