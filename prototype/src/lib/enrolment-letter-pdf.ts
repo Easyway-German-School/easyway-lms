@@ -20,8 +20,8 @@ import {
  *
  * Laid out after the school's own printed letters: centred letterhead (globe
  * mark + wordmark), serif body, a large faint logo watermark bleeding off the
- * lower right, the red APPROVED stamp and the administrative officer's
- * signature over the sign-off, and the contact line along the foot.
+ * lower right, the red APPROVED stamp and signature beside the sign-off, and
+ * the contact line along the foot.
  *
  * Deliberately NOT a legal attestation or a notarised document — it states
  * facts already on file (enrolment date, level, tuition status) in a format
@@ -174,12 +174,19 @@ export async function buildEnrolmentLetterPdf(input: EnrolmentLetterInput): Prom
     page.drawText(SCHOOL_CONTACT.email, { x: MARGIN_X, y: y - 51, size: 12, font: serif, color: INK });
     page.drawText(`W: ${SCHOOL_CONTACT.website}`, { x: MARGIN_X, y: y - 68, size: 12, font: serif, color: INK });
 
-    // The stamp lands over the name and title, the way a real one does; its
-    // pen signature then crosses the name. Drawn last so the ink sits on top.
+    // The stamp sits just right of the sign-off, clear of every line it stands
+    // beside: an office has to be able to read who signed and in what role.
+    // It ends above the email line, so only the lines before that set its x.
     const stampW = 142;
     const stampH = (art.stamp.height / art.stamp.width) * stampW;
+    const besideW = Math.max(
+      serif.widthOfTextAtSize("Yours sincerely,", 12),
+      serifBold.widthOfTextAtSize(SCHOOL_CONTACT.signatory, 12),
+      serif.widthOfTextAtSize(SCHOOL_CONTACT.signatoryTitle, 12),
+      serif.widthOfTextAtSize(schoolName, 12),
+    );
     page.drawImage(art.stamp, {
-      x: MARGIN_X - 18,
+      x: MARGIN_X + besideW + 10,
       y: signOffY - stampH + 22,
       width: stampW,
       height: stampH,
