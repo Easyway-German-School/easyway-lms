@@ -114,7 +114,7 @@ export default function ChristmasMoment() {
             <div className="relative h-60">
               <span className="absolute left-1/2 top-8 h-48 w-48 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(246,213,139,0.42),transparent_68%)]" />
               <SnowScene className="absolute inset-x-0 bottom-0 h-32 w-full" />
-              <Mascot mood="celebrating" className="!absolute bottom-3 left-1/2 h-52 w-64 -translate-x-1/2" />
+              <Mascot mood="greeting" className="!absolute bottom-3 left-1/2 h-52 w-64 -translate-x-1/2" />
               <SnowBank className="absolute inset-x-0 -bottom-px h-9 w-full" />
             </div>
 
