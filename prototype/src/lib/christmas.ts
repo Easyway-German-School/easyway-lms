@@ -69,3 +69,12 @@ export function christmasWordFor(seed: string): ChristmasWord {
   for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return CHRISTMAS_WORDS[hash % CHRISTMAS_WORDS.length];
 }
+
+/** The name on the card. Shouted signups ("JASON") are calmed down, since people post this. */
+export function christmasCardName(fullName?: string | null): string {
+  const first = fullName?.trim().split(/\s+/)[0] ?? "";
+  if (!first || first.includes("@")) return "";
+  const shouted = first.length > 2 && first === first.toUpperCase();
+  const calm = shouted ? first.toLowerCase().replace(/(^|[-'])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase()) : first;
+  return calm.charAt(0).toUpperCase() + calm.slice(1);
+}

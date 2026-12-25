@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  christmasCardName,
   christmasPopupKey,
   festiveBecca,
   isChristmasEmailWindow,
@@ -49,5 +50,19 @@ describe("Becca's outfit", () => {
     for (const file of readdirSync(mascot).filter((name) => name.endsWith("-bust.png"))) {
       expect(existsSync(join(process.cwd(), "public", festiveBecca(`/mascot/${file}`))), file).toBe(true);
     }
+  });
+});
+
+describe("the name on the Christmas card", () => {
+  it("uses the first name, tidied", () => {
+    expect(christmasCardName("  jason Oamen ")).toBe("Jason");
+    expect(christmasCardName("CHIOMA OKAFOR")).toBe("Chioma");
+    expect(christmasCardName("ANNE-MARIE Obi")).toBe("Anne-Marie");
+    expect(christmasCardName("DeBorah A")).toBe("DeBorah");
+  });
+
+  it("never prints an email address or an empty name", () => {
+    expect(christmasCardName("someone@example.com")).toBe("");
+    expect(christmasCardName(null)).toBe("");
   });
 });

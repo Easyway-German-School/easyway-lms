@@ -1,14 +1,15 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { CrossIcon, SpeakerIcon } from "@/components/icons";
-import { ChristmasLights, SnowBank, SnowScene } from "@/components/christmas/ChristmasDecor";
+import { useEffect, useState } from "react";
+import { SpeakerIcon } from "@/components/icons";
+import ChristmasCard, { sayInGerman } from "@/components/christmas/ChristmasCard";
+import { SnowBank, SnowScene } from "@/components/christmas/ChristmasDecor";
+import ChristmasDialog from "@/components/christmas/ChristmasDialog";
 import Mascot from "@/components/Mascot";
-import { christmasPopupKey, christmasWordFor, isChristmasPopupTime } from "@/lib/christmas";
+import { christmasPopupKey, isChristmasPopupTime } from "@/lib/christmas";
 import { useMoment } from "@/lib/moment-queue";
 
 /**
@@ -16,18 +17,9 @@ import { useMoment } from "@/lib/moment-queue";
  *
  * Once per person, in every portal. In the student portal it waits its turn in
  * the moment queue; the other shells have no queue, so there it opens on its
- * own a beat after the page settles. Inside the present is one German word.
- * Never in a live class.
+ * own a beat after the page settles. Inside the present is a Christmas card with
+ * their name on it. Never in a live class.
  */
-
-function sayInGerman(text: string) {
-  if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const line = new SpeechSynthesisUtterance(text);
-  line.lang = "de-DE";
-  line.rate = 0.88;
-  window.speechSynthesis.speak(line);
-}
 
 const BURST = Array.from({ length: 18 }, (_, i) => {
   const angle = (i / 18) * Math.PI * 2;
@@ -62,7 +54,6 @@ export default function ChristmasMoment() {
   const [due, setDue] = useState(false);
   const [opened, setOpened] = useState(false);
   const { open, close: release } = useMoment("christmas", due && !pathname.startsWith("/live"));
-  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!who || !isChristmasPopupTime()) return;
@@ -91,54 +82,35 @@ export default function ChristmasMoment() {
     } catch {
       /* Handled above: without storage it never opens. */
     }
-    closeRef.current?.focus({ preventScroll: true });
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") dismiss();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- dismiss only calls stable setters and `release`
   }, [open, who]);
 
   if (typeof document === "undefined" || !who) return null;
 
   const first = user?.name?.trim().split(/\s+/)[0];
-  const gift = christmasWordFor(who);
   const line = ROLE_LINES[(user?.role ?? "").toLowerCase()] ?? "Thank you for being part of the school this year. Today is for rest and joy.";
 
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="christmas"
-          className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[#03110d]/75 p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={dismiss}
-        >
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="christmas-title"
-            onClick={(event) => event.stopPropagation()}
-            className="xmas-night relative w-full max-w-[25rem] overflow-hidden rounded-[32px] text-center text-white shadow-[0_40px_120px_-20px_rgba(0,0,0,0.8)]"
-            initial={reduceMotion ? { opacity: 0 } : { y: 40, scale: 0.94, opacity: 0 }}
-            animate={{ y: 0, scale: 1, opacity: 1 }}
-            exit={{ y: 20, scale: 0.97, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 260, damping: 26 }}
-          >
-            <ChristmasLights className="top-0 z-10" />
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={dismiss}
-              aria-label="Close"
-              className="absolute right-3 top-6 z-20 grid h-10 w-10 place-items-center rounded-full bg-black/25 text-white/90 outline-none transition hover:bg-black/40 focus-visible:ring-2 focus-visible:ring-white"
-            >
-              <CrossIcon className="h-4 w-4" />
-            </button>
-
+  return (
+    <ChristmasDialog open={open} onClose={dismiss} labelledBy="christmas-title">
+      {opened ? (
+        <>
+          <ChristmasCard who={who} name={user?.name} titleId="christmas-title" />
+                {!reduceMotion && (
+                  <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/3 z-20">
+                    {BURST.map((bit, i) => (
+                      <motion.i
+                        key={i}
+                        className="absolute h-2 w-2 rounded-full"
+                        style={{ background: bit.colour, boxShadow: "0 0 0 1px rgba(224,168,58,.35)" }}
+                        initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
+                        animate={{ x: bit.x, y: bit.y, opacity: 0, scale: 0.4 }}
+                        transition={{ duration: 0.9, ease: "easeOut" }}
+                      />
+                    ))}
+                  </span>
+                )}
+        </>
+      ) : (
+        <>
             <div className="relative h-60">
               <span className="absolute left-1/2 top-8 h-48 w-48 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(246,213,139,0.42),transparent_68%)]" />
               <SnowScene className="absolute inset-x-0 bottom-0 h-32 w-full" />
@@ -162,36 +134,6 @@ export default function ChristmasMoment() {
               <p className="mx-auto mt-2 max-w-[19rem] text-[15px] leading-relaxed text-[#42534D]">{line}</p>
 
               <div className="relative mt-5">
-                {opened && !reduceMotion && (
-                  <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2">
-                    {BURST.map((bit, i) => (
-                      <motion.i
-                        key={i}
-                        className="absolute h-2 w-2 rounded-full"
-                        style={{ background: bit.colour, boxShadow: "0 0 0 1px rgba(224,168,58,.35)" }}
-                        initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
-                        animate={{ x: bit.x, y: bit.y, opacity: 0, scale: 0.4 }}
-                        transition={{ duration: 0.9, ease: "easeOut" }}
-                      />
-                    ))}
-                  </span>
-                )}
-                {opened ? (
-                  <motion.div initial={reduceMotion ? false : { scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>
-                    <div className="rounded-3xl bg-[#FDF6E6] px-5 py-4">
-                      <p className="text-[13px] font-medium text-[#7A5A14]">Your word from Becca</p>
-                      <p className="mt-1 text-2xl font-extrabold tracking-tight text-[#B3172B]">{gift.word}</p>
-                      <button type="button" onClick={() => sayInGerman(gift.word)} className="mt-1 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[13px] text-[#42534D]">
-                        <SpeakerIcon className="h-3.5 w-3.5" />
-                        {gift.say}
-                      </button>
-                      <p className="mt-1 text-[15px] leading-snug text-[#14231E]">{gift.meaning}</p>
-                    </div>
-                    <button type="button" onClick={dismiss} className="mt-4 h-13 w-full rounded-full bg-[#0F6B4A] py-3.5 text-[15px] font-bold text-white transition hover:brightness-110 active:scale-[0.98]">
-                      Danke, Becca!
-                    </button>
-                  </motion.div>
-                ) : (
                   <button
                     type="button"
                     onClick={() => setOpened(true)}
@@ -202,13 +144,10 @@ export default function ChristmasMoment() {
                     </motion.span>
                     Open your present
                   </button>
-                )}
               </div>
             </div>
-          </motion.div>
-        </motion.div>
+        </>
       )}
-    </AnimatePresence>,
-    document.body,
+    </ChristmasDialog>
   );
 }
