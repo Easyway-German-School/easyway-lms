@@ -24,8 +24,9 @@ export default function ChristmasHero({ portal, className = "" }: { portal: Port
 
   return (
     <section className={className} aria-label={english}>
-      <div className="xmas-night relative isolate min-h-[11rem] overflow-hidden rounded-[28px] text-white shadow-[0_24px_60px_-24px_rgba(5,40,30,0.7)]">
-        <SnowScene className="absolute inset-x-0 bottom-0 -z-10 h-14 w-full sm:h-28" />
+      <div className="xmas-night relative isolate min-h-[11rem] overflow-hidden rounded-[28px] text-white shadow-[0_14px_28px_-18px_rgba(5,40,30,0.7)]">
+        {/* Kept to Becca's side: stretched across a wide card, the hills climb over the words. */}
+        <SnowScene className="absolute bottom-0 right-0 -z-10 h-auto w-64 [mask-image:linear-gradient(to_right,transparent,black_45%)] sm:w-[26rem]" />
         <div className="relative max-w-[62%] p-5 pb-14 sm:max-w-[65%] sm:p-7 sm:pb-16">
           <p className="text-xs font-semibold text-[#F6D58B]">{english}</p>
           <h2 className="mt-1 text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl">

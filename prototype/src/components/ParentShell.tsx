@@ -269,7 +269,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
           <ChristmasLights />
           </header>
 
-        {pathname === "/parent/dashboard" && <ChristmasHero portal="parent" className="mx-auto w-full max-w-7xl px-4 pt-7 sm:px-6 lg:px-8" />}
+        {pathname === "/parent/dashboard" && <ChristmasHero portal="parent" className="mx-auto w-full max-w-7xl px-4 pb-6 pt-7 sm:px-6 lg:px-8" />}
 
           {children}
         </main>

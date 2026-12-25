@@ -454,7 +454,7 @@ export default function LecturerShell({ children }: { children: React.ReactNode 
           <ChristmasLights />
         </header>
 
-        {pathname === "/lecturer/dashboard" && <ChristmasHero portal="tutor" className="mx-auto w-full max-w-7xl px-4 pt-7 sm:px-6 lg:px-8" />}
+        {pathname === "/lecturer/dashboard" && <ChristmasHero portal="tutor" className="mx-auto w-full max-w-7xl px-4 pb-6 pt-7 sm:px-6 lg:px-8" />}
 
         {blockedFeature ? (
           <div className="p-6">

@@ -558,7 +558,7 @@ function StudentShellBody({ children }: { children: React.ReactNode }) {
           <ChristmasLights />
         </header>
 
-        {pathname === "/dashboard" && <ChristmasHero portal="student" className="mx-auto w-full max-w-7xl px-4 pt-7 sm:px-6 lg:px-8" />}
+        {pathname === "/dashboard" && <ChristmasHero portal="student" className="mx-auto w-full max-w-7xl px-4 pb-6 pt-7 sm:px-6 lg:px-8" />}
 
         {portalPaused ? (
           <PortalPausedScreen />
