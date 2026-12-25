@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import BrandLogo from "@/components/BrandLogo";
+import { ChristmasLights } from "@/components/christmas/ChristmasDecor";
+import ChristmasHero from "@/components/christmas/ChristmasHero";
+import ChristmasMoment from "@/components/christmas/ChristmasMoment";
 import NotificationCenter from "@/components/NotificationCenter";
 import ThemeToggle, { useHideFloatingThemeToggle } from "@/components/ThemeToggle";
 import SignOutButton from "@/components/SignOutButton";
@@ -263,7 +266,10 @@ export default function ParentShell({ children }: { children: ReactNode }) {
             </p>
             <ThemeToggle variant="compact" />
             <NotificationCenter />
+          <ChristmasLights />
           </header>
+
+        {pathname === "/parent/dashboard" && <ChristmasHero portal="parent" className="mx-auto w-full max-w-7xl px-4 pt-7 sm:px-6 lg:px-8" />}
 
           {children}
         </main>
@@ -274,6 +280,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
             card students and staff get, so a parent hears about a payment notice
             or a message from any page. Push handles the phone when it's closed. */}
         <PortalUpdates />
+      <ChristmasMoment />
       </div>
     </ParentChildContext.Provider>
   );

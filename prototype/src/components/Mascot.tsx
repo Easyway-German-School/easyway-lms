@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
+import { festiveBecca, isChristmasSeason } from "@/lib/christmas";
 
 /**
  * BECCA — the one character in this product.
@@ -229,9 +230,12 @@ export default function Mascot({
   // Beyond 90 degrees either side of straight right, the target is behind her
   // right shoulder — the left-pointing photo is the one that actually reaches it.
   const pointingLeft = pointing && Math.abs(pointAngle) > 90;
-  const image = pointing
+  const pose = pointing
     ? (pointingLeft ? POINTING_LEFT_IMAGE : POINTING_RIGHT_IMAGE)
     : (PENDING_ART[mood] ?? POSE_IMAGES[mood] ?? BASE_IMAGE);
+  // Her Christmas renders are cropped taller to fit the hat, so FACE's blink and
+  // cheeks do not line up with them: same rule as every other non-base photo.
+  const image = isChristmasSeason() ? festiveBecca(pose) : pose;
   const usingBaseImage = image === BASE_IMAGE;
 
   /**

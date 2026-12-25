@@ -1,5 +1,6 @@
 'use client';
 
+import { ChristmasLights } from '@/components/christmas/ChristmasDecor';
 import { type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -70,6 +71,7 @@ export default function PlatformShell({
             </span>
           </nav>
         </div>
+        <ChristmasLights />
       </header>
 
       <div className="eduprime-spectrum-rule" />

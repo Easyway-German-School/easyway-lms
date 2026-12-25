@@ -9,6 +9,9 @@ import { useLiveCount } from '@/lib/useLiveCount';
 import { LiveDot, LivePill, LIVE_ICON_TILE } from '@/components/LiveNavBadge';
 import { homePathForRole } from '@/lib/portal';
 import BrandLogo from "@/components/BrandLogo";
+import { ChristmasLights } from "@/components/christmas/ChristmasDecor";
+import ChristmasHero from "@/components/christmas/ChristmasHero";
+import ChristmasMoment from "@/components/christmas/ChristmasMoment";
 import HelpLauncher from "@/components/HelpLauncher";
 import PortalUpdates from "@/components/PortalUpdates";
 import { useUnreadCount } from "@/lib/client/portal-state";
@@ -448,7 +451,10 @@ export default function LecturerShell({ children }: { children: React.ReactNode 
 
           <ThemeToggle variant="compact" />
           <NotificationCenter />
+          <ChristmasLights />
         </header>
+
+        {pathname === "/lecturer/dashboard" && <ChristmasHero portal="tutor" className="mx-auto w-full max-w-7xl px-4 pt-7 sm:px-6 lg:px-8" />}
 
         {blockedFeature ? (
           <div className="p-6">
@@ -528,6 +534,7 @@ export default function LecturerShell({ children }: { children: React.ReactNode 
         See PortalUpdates for why the card carries the real message text.
       */}
       <PortalUpdates />
+      <ChristmasMoment />
       <TypingNudge />
       {/* "How did the class go?" for a tutor who ended one without rating it. */}
       <LiveFeedbackMoment />

@@ -263,7 +263,7 @@ export async function runFastCronJobs(): Promise<{
   result: unknown;
   autoHeal: unknown;
 }> {
-  const [emailResult, autoHealResult] = await Promise.allSettled([
+  const [emailResult, autoHealResult, christmasResult] = await Promise.allSettled([
     (async () => {
       const { drainQueue } = await import("@/lib/email-queue");
       return drainQueue(50);
@@ -272,9 +272,15 @@ export async function runFastCronJobs(): Promise<{
       const { runPortalResync } = await import("@/lib/auto-heal");
       return runPortalResync();
     })(),
+    // One-off, and does nothing outside 25 and 26 December 2026.
+    (async () => {
+      const { sendChristmasEmails } = await import("@/lib/christmas-email");
+      return sendChristmasEmails();
+    })(),
   ]);
 
   if (emailResult.status === "rejected") console.error("tick-fast: email drain failed:", emailResult.reason);
+  if (christmasResult.status === "rejected") console.error("tick-fast: christmas email failed:", christmasResult.reason);
   if (autoHealResult.status === "rejected") console.error("tick-fast: auto-heal failed:", autoHealResult.reason);
 
   return {

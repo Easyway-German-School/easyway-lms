@@ -1,3 +1,4 @@
+import type { EmailMessage } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sendEmail, isEmailConfigured } from "@/lib/mailer";
 import { isMailIdentityKey, type MailIdentityKey } from "@/lib/mail-identity";
@@ -231,6 +232,73 @@ export type DrainResult = {
 };
 
 /**
+ * Claim one queued message and send it. Safe to call for the same row from two
+ * places at once: only the caller whose claim lands does anything.
+ */
+export async function deliverQueued(message: EmailMessage, result: DrainResult): Promise<void> {
+  // Claim it first: two workers running at once must not both send.
+  const claimed = await prisma.emailMessage.updateMany({
+    where: { id: message.id, status: "queued" },
+    data: { status: "sending" },
+  });
+  if (claimed.count === 0) return;
+
+  result.processed++;
+
+  // The address may have been suppressed after this was queued.
+  if (await isSuppressed(message.to)) {
+    await prisma.emailMessage.update({
+      where: { id: message.id },
+      data: { status: "suppressed", lastError: "Suppressed before delivery" },
+    });
+    result.skipped++;
+    return;
+  }
+
+  const outcome = await sendEmail({
+    to: message.to,
+    subject: message.subject,
+    html: message.html,
+    type: message.type,
+    studentId: message.studentId,
+    // Read off the row, not off the environment. A message queued as
+    // "support" must still go out as support even if the default changed
+    // while it sat in the queue behind a backoff.
+    identity: isMailIdentityKey(message.identity) ? message.identity : undefined,
+  });
+
+  if (outcome.ok) {
+    await prisma.emailMessage.update({
+      where: { id: message.id },
+      data: { status: "sent", sentAt: new Date(), attempts: { increment: 1 } },
+    });
+    result.sent++;
+    return;
+  }
+
+  const attempts = message.attempts + 1;
+  if (attempts >= MAX_ATTEMPTS) {
+    await prisma.emailMessage.update({
+      where: { id: message.id },
+      data: { status: "failed", attempts, lastError: outcome.error ?? "Delivery failed" },
+    });
+    result.failed++;
+  } else {
+    const wait = BACKOFF_MINUTES[attempts - 1] ?? 60;
+    await prisma.emailMessage.update({
+      where: { id: message.id },
+      data: {
+        status: "queued",
+        attempts,
+        lastError: outcome.error ?? "Delivery failed",
+        scheduledFor: new Date(Date.now() + wait * 60_000),
+      },
+    });
+    result.retrying++;
+  }
+}
+
+/**
  * Send everything that is due. Called by a cron route; safe to run
  * concurrently because each message is claimed before it is sent.
  */
@@ -250,68 +318,7 @@ export async function drainQueue(limit = 50): Promise<DrainResult> {
     take: limit,
   });
 
-  for (const message of due) {
-    // Claim it first: two workers running at once must not both send.
-    const claimed = await prisma.emailMessage.updateMany({
-      where: { id: message.id, status: "queued" },
-      data: { status: "sending" },
-    });
-    if (claimed.count === 0) continue;
-
-    result.processed++;
-
-    // The address may have been suppressed after this was queued.
-    if (await isSuppressed(message.to)) {
-      await prisma.emailMessage.update({
-        where: { id: message.id },
-        data: { status: "suppressed", lastError: "Suppressed before delivery" },
-      });
-      result.skipped++;
-      continue;
-    }
-
-    const outcome = await sendEmail({
-      to: message.to,
-      subject: message.subject,
-      html: message.html,
-      type: message.type,
-      studentId: message.studentId,
-      // Read off the row, not off the environment. A message queued as
-      // "support" must still go out as support even if the default changed
-      // while it sat in the queue behind a backoff.
-      identity: isMailIdentityKey(message.identity) ? message.identity : undefined,
-    });
-
-    if (outcome.ok) {
-      await prisma.emailMessage.update({
-        where: { id: message.id },
-        data: { status: "sent", sentAt: new Date(), attempts: { increment: 1 } },
-      });
-      result.sent++;
-      continue;
-    }
-
-    const attempts = message.attempts + 1;
-    if (attempts >= MAX_ATTEMPTS) {
-      await prisma.emailMessage.update({
-        where: { id: message.id },
-        data: { status: "failed", attempts, lastError: outcome.error ?? "Delivery failed" },
-      });
-      result.failed++;
-    } else {
-      const wait = BACKOFF_MINUTES[attempts - 1] ?? 60;
-      await prisma.emailMessage.update({
-        where: { id: message.id },
-        data: {
-          status: "queued",
-          attempts,
-          lastError: outcome.error ?? "Delivery failed",
-          scheduledFor: new Date(Date.now() + wait * 60_000),
-        },
-      });
-      result.retrying++;
-    }
-  }
+  for (const message of due) await deliverQueued(message, result);
 
   return result;
 }

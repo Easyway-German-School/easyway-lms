@@ -8,6 +8,7 @@ import LiveCallDock from "@/components/live/LiveCallDock";
 import { brandingCss } from "@/lib/tenant/branding";
 import { brandingForHost } from "@/lib/tenant/branding-server";
 import { hostOf } from "@/lib/tenant/resolve";
+import { isChristmasSeason } from "@/lib/christmas";
 
 export const metadata: Metadata = {
   title: "Easyway German Language School",
@@ -139,7 +140,7 @@ export default async function RootLayout({
   const brandingStyle = brandingCss(branding.primaryColor);
 
   return (
-    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+    <html lang="en" className={`h-full antialiased ${isChristmasSeason() ? "xmas" : ""}`} suppressHydrationWarning>
       <head>
         {/*
           The legacy iOS standalone flag, written by hand.

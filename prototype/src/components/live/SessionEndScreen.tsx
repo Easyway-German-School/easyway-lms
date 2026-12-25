@@ -30,6 +30,7 @@
  */
 
 import Link from "next/link";
+import { festiveBecca, isChristmasSeason } from "@/lib/christmas";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import {
@@ -200,7 +201,7 @@ export default function SessionEndScreen({
 
       {recording?.ready ? (
         <div className="flex items-center gap-3 rounded-3xl border border-emerald-300/40 bg-emerald-500/10 p-4 text-sm text-[var(--foreground)]">
-          <img src="/mascot/becca-celebrating.png" alt="Becca celebrating" className="h-14 w-14 object-contain" />
+          <img src={isChristmasSeason() ? festiveBecca("/mascot/becca-celebrating.png") : "/mascot/becca-celebrating.png"} alt="Becca celebrating" className="h-14 w-14 object-contain" />
           <p><strong>Becca saved it to your library.</strong> Watch the class again whenever you are ready.</p>
         </div>
       ) : null}

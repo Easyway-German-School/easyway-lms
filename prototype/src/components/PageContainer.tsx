@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { ChristmasSnow } from "@/components/christmas/ChristmasDecor";
 import InstallPrompt from "@/components/InstallPrompt";
 import ThemeToggle, { FloatingThemeToggleProvider } from "@/components/ThemeToggle";
 
@@ -42,6 +43,7 @@ export default function PageContainer({ children }: { children: React.ReactNode 
           offered the install from wherever they happen to be. It registers the
           service worker too, which is why it is not itself gated on the route. */}
       <InstallPrompt />
+      <ChristmasSnow />
     </main>
   );
 }

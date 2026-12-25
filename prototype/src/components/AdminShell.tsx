@@ -7,6 +7,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveCount } from '@/lib/useLiveCount';
 import { LiveDot, LivePill, LIVE_ICON_TILE } from '@/components/LiveNavBadge';
 import BrandLogo from '@/components/BrandLogo';
+import { ChristmasLights } from '@/components/christmas/ChristmasDecor';
+import ChristmasHero from '@/components/christmas/ChristmasHero';
+import ChristmasMoment from '@/components/christmas/ChristmasMoment';
 import AdminAssistantLauncher from '@/components/AdminAssistantLauncher';
 import AdminDailyBriefing from '@/components/AdminDailyBriefing';
 import NotificationCenter from '@/components/NotificationCenter';
@@ -647,10 +650,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
           <ThemeToggle variant="compact" />
           <NotificationCenter />
+          <ChristmasLights />
         </header>
 
         <div className="app-canvas min-h-screen p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
+            {pathname === "/admin" && <ChristmasHero portal="admin" className="mb-6 mt-3" />}
             {blocked ? (
               <div className="mx-auto mt-10 max-w-lg rounded-[28px] border border-[var(--border)] bg-[var(--surface)] p-8 text-center shadow-[var(--shadow)]">
                 <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -691,6 +696,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         See PortalUpdates for why the card carries the real message text.
       */}
       <PortalUpdates />
+      <ChristmasMoment />
 
       {/*
         The office assistant as a floating launcher — same idea as the student
