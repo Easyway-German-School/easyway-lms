@@ -7,7 +7,7 @@ Mirrors `deploy/cron-worker/`'s pattern. This box needs: the repo, Node,
 ## 1. Provision the box
 
 A new, small, dedicated VPS — **not** the existing Linode DB boxes
-(`139.162.159.191` primary, `139.162.150.61` replica). Those run only
+(`<db-primary-host>` primary, `<db-replica-host>` replica). Those run only
 Postgres + pgbouncer + backup/monitoring scripts today; adding a new
 always-on, internet-facing WebSocket service risks resource contention with
 live production Postgres for the sake of a small cost saving. Smallest

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { JOURNEY_ORDER, firstNameOf, renderJourneyEmail, type EmailContext, type JourneyStep } from "./journey-emails";
 
 const ctx: EmailContext = {
-  fullName: "Dr. Yejide Lamina",
-  email: "yejide@example.com",
-  referenceCode: "EW-OSD-2026-OBB052",
-  invoiceNumber: "EW-OSD-INV-2026-OBB052",
+  fullName: "Dr. Adaeze Sample",
+  email: "adaeze@example.com",
+  referenceCode: "EW-OSD-2026-ABC052",
+  invoiceNumber: "EW-OSD-INV-2026-ABC052",
   level: "B2",
   modulesLabel: "Written + Oral",
   express: false,
@@ -20,15 +20,15 @@ const ctx: EmailContext = {
   seatNumber: 12,
   registrationDeadline: "20 October 2026",
   bank: { bankName: "Moniepoint MFB", accountName: "Easyway Sprachschule", accountNumber: "6547656725" },
-  paymentReference: "LAMINA EW-OSD-INV-2026-OBB052",
-  bookingUrl: "https://osd.example/booking/EW-OSD-2026-OBB052?email=yejide%40example.com",
-  prepUrl: "https://osd.example/prepare?ref=EW-OSD-2026-OBB052&email=yejide%40example.com",
+  paymentReference: "SAMPLE EW-OSD-INV-2026-ABC052",
+  bookingUrl: "https://osd.example/booking/EW-OSD-2026-ABC052?email=adaeze%40example.com",
+  prepUrl: "https://osd.example/prepare?ref=EW-OSD-2026-ABC052&email=adaeze%40example.com",
   termsUrl: "https://osd.example/terms",
   missingFields: ["ID number", "address"],
   idUploaded: false,
   daysToExam: 24,
   certificateCollection: "From 12 Nov, 10am–4pm, with valid ID",
-  candidateDetails: [{ label: "Full name", value: "Dr. Yejide Lamina" }],
+  candidateDetails: [{ label: "Full name", value: "Dr. Adaeze Sample" }],
   examRegistrationLink: "https://osd-examregistration.com/register/JTHDDX",
   examRegistrationDeadline: "4 January 2027",
 };
@@ -38,14 +38,14 @@ const all = JOURNEY_ORDER.map((step) => [step, renderJourneyEmail(step, ctx)] as
 describe("every journey email", () => {
   it.each(all)("%s follows the manual's subject standard and carries the reference", (step, email) => {
     // Manual §47: "[Easyway ÖSD] <what> – <reference>"
-    expect(email.subject).toMatch(/^\[Easyway ÖSD\] .+ – EW-OSD-2026-OBB052$/);
-    expect(email.html).toContain("EW-OSD-2026-OBB052");
+    expect(email.subject).toMatch(/^\[Easyway ÖSD\] .+ – EW-OSD-2026-ABC052$/);
+    expect(email.html).toContain("EW-OSD-2026-ABC052");
     expect(email.html).toContain("exams@easywaylanguageschool.com"); // a contact channel, §46
     expect(step).toBeTruthy();
   });
 
   it.each(all)("%s greets the candidate by first name, skipping the title", (_step, email) => {
-    expect(email.html).toContain("Dear Yejide,");
+    expect(email.html).toContain("Dear Adaeze,");
   });
 
   it.each(all)("%s never promises a result, a pass, a refund, or an admission (Manual §12, §15, §41)", (_step, email) => {
@@ -72,7 +72,7 @@ describe("the booking email (Document A)", () => {
     expect(html).toContain("₦210,000");
     expect(html).toContain("6547656725");
     expect(html).toContain("Easyway Sprachschule");
-    expect(html).toContain("LAMINA EW-OSD-INV-2026-OBB052");
+    expect(html).toContain("SAMPLE EW-OSD-INV-2026-ABC052");
     expect(html).toContain("20 October 2026");
   });
   it("warns against paying a person, and states the non-refundable rule", () => {
@@ -171,7 +171,7 @@ describe("safety", () => {
   });
 
   it("finds a first name past titles", () => {
-    expect(firstNameOf("Dr. Yejide Lamina")).toBe("Yejide");
+    expect(firstNameOf("Dr. Adaeze Sample")).toBe("Adaeze");
     expect(firstNameOf("Mrs Ada Obi")).toBe("Ada");
     expect(firstNameOf("Chidi")).toBe("Chidi");
     expect(firstNameOf("  ")).toBe("Candidate");

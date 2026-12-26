@@ -185,7 +185,7 @@ model ExamBooking {
   /// When the registration-link email actually went out — not set until it does.
   registrationLinkSentAt   DateTime?
   /// EW-OSD-INV-2026-XXXXX — the same suffix as referenceCode so a bank
-  /// narration ("LAMINA EW-OSD-INV-2026-OBB052") finds the booking at a glance.
+  /// narration ("SAMPLE EW-OSD-INV-2026-ABC052") finds the booking at a glance.
   invoiceNumber     String?   @unique
 
   // ----- payment -----

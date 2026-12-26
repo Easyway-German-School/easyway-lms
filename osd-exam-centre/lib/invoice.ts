@@ -58,7 +58,7 @@ export type InvoiceModel = {
 
 const LAGOS = "Africa/Lagos";
 
-/** 25.10.1978 — the template's numeric date style. `utc` for a date-of-birth, which is a calendar date, not an instant. */
+/** 15.01.1990 — the template's numeric date style. `utc` for a date-of-birth, which is a calendar date, not an instant. */
 export function formatNumericDate(date: Date, opts?: { utc?: boolean }): string {
   return new Intl.DateTimeFormat("en-GB", {
     day: "2-digit", month: "2-digit", year: "numeric", timeZone: opts?.utc ? "UTC" : LAGOS,
@@ -72,7 +72,7 @@ export function formatIssueDate(date: Date): string {
   return `${get("day")} ${get("month")}, ${get("year")}`;
 }
 
-/** EW-OSD-2026-OBB052 → EW-OSD-INV-2026-OBB052. The invoice number is the booking reference in a different hat, on purpose. */
+/** EW-OSD-2026-ABC052 → EW-OSD-INV-2026-ABC052. The invoice number is the booking reference in a different hat, on purpose. */
 export function invoiceNumberFor(referenceCode: string): string {
   return referenceCode.replace(/^EW-OSD-/, "EW-OSD-INV-");
 }

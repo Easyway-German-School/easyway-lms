@@ -8,17 +8,17 @@ const session: InvoiceSession = {
   modulePrices: [{ module: "written", price: 157_500 }, { module: "oral", price: 52_500 }],
 };
 
-// Mirrors the specimen on the school's own invoice template (Dr. Yejide Lamina, B2).
+// Mirrors the specimen on the school's own invoice template (Dr. Adaeze Sample, B2).
 const booking: InvoiceBooking = {
-  referenceCode: "EW-OSD-2026-OBB052",
+  referenceCode: "EW-OSD-2026-ABC052",
   invoiceNumber: null,
-  fullName: "Dr. Yejide Lamina",
+  fullName: "Dr. Adaeze Sample",
   gender: "Female",
-  dateOfBirth: new Date("1978-10-25"),
+  dateOfBirth: new Date("1990-01-15"),
   placeOfBirth: "Lagos",
   nationality: "Nigeria",
-  phone: "08039215479",
-  email: "yejidelamina@gmail.com",
+  phone: "08030000000",
+  email: "adaeze.sample@example.com",
   modules: ["full"],
   feeTotal: 210_000,
   express: false,
@@ -34,19 +34,19 @@ const booking: InvoiceBooking = {
 
 describe("invoice numbering", () => {
   it("derives the invoice number from the booking reference, as on the template", () => {
-    expect(invoiceNumberFor("EW-OSD-2026-OBB052")).toBe("EW-OSD-INV-2026-OBB052");
+    expect(invoiceNumberFor("EW-OSD-2026-ABC052")).toBe("EW-OSD-INV-2026-ABC052");
   });
   it("builds the bank narration from surname + invoice number", () => {
-    expect(paymentReferenceFor("Dr. Yejide Lamina", "EW-OSD-INV-2026-OBB052")).toBe("LAMINA EW-OSD-INV-2026-OBB052");
+    expect(paymentReferenceFor("Dr. Adaeze Sample", "EW-OSD-INV-2026-ABC052")).toBe("SAMPLE EW-OSD-INV-2026-ABC052");
   });
 });
 
 describe("buildInvoice", () => {
   it("reproduces the template specimen field for field", () => {
     const inv = buildInvoice(booking, session, new Date("2026-09-25T12:00:00+01:00"));
-    expect(inv.invoiceNumber).toBe("EW-OSD-INV-2026-OBB052");
+    expect(inv.invoiceNumber).toBe("EW-OSD-INV-2026-ABC052");
     expect(inv.issuedOn).toBe("25 September, 2026");
-    expect(inv.candidate.find((f) => f.label === "Date of Birth")?.value).toBe("25.10.1978");
+    expect(inv.candidate.find((f) => f.label === "Date of Birth")?.value).toBe("15.01.1990");
     expect(inv.exam.find((f) => f.label === "Registration Date")?.value).toBe("25.09.2026");
     expect(inv.exam.find((f) => f.label === "Modules")?.value).toBe("Written + Oral");
     expect(inv.exam.find((f) => f.label === "Express")?.value).toBe("No Demand");
