@@ -57,9 +57,9 @@ projects`), linked to the same GitHub repo, **Root Directory**
 `osd-exam-centre`, function region `fra1` (matches the Neon database's
 `eu-central-1`, for latency). Env vars set for the `production` target:
 `DATABASE_URL`, `DIRECT_DATABASE_URL` (step 2's real values),
-`ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` (freshly generated, not a
-placeholder — the password is `53kUIpQUEuOoKKAe`, change it in Vercel's
-project settings any time you want a different one), `CRON_SECRET`
+`ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` (generated; the values live only
+in Vercel's project settings and must never be written in this repo),
+`CRON_SECRET`
 (generated), and `SITE_URL`. Also claimed a short custom `*.vercel.app`
 alias — **`easyway-osd.vercel.app`** — instead of the long auto-generated
 `easyway-osd-exam-centre-jaysmithstrategist-2324s-projects.vercel.app`
