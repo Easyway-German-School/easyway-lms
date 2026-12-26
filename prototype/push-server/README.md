@@ -93,7 +93,7 @@ optional.
 ## Where to run it
 
 **Recommendation: a new, small, dedicated box** (~$5-10/mo), not the
-existing Linode DB boxes. `139.162.159.191` (primary) and `139.162.150.61`
+existing Linode DB boxes. `<db-primary-host>` (primary) and `<db-replica-host>`
 (hot-standby replica) are confirmed to be running only Postgres + pgbouncer
 + backup/monitoring scripts today — no LMS clone, no cron worker, no push
 process. Putting a new, public-facing, always-on network service on either

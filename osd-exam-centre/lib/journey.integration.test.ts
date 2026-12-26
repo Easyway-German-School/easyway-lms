@@ -73,8 +73,8 @@ describe.skipIf(!enabled || !isLocal)("candidate journey (real database)", { tim
   });
 
   const intake = {
-    fullName: "Dr. Yejide Lamina", email: "Yejide.Lamina@Example.com", phone: "08039215479", gender: "Female",
-    dateOfBirth: "1978-10-25", placeOfBirth: "Lagos", nationality: "Nigeria", modules: ["full"],
+    fullName: "Dr. Adaeze Sample", email: "Adaeze.Sample@Example.com", phone: "08030000000", gender: "Female",
+    dateOfBirth: "1990-01-15", placeOfBirth: "Lagos", nationality: "Nigeria", modules: ["full"],
   };
 
   it("keys in a Panthexa registration: reference, invoice number, correct fee, and Document A with the invoice attached", async () => {
@@ -89,7 +89,7 @@ describe.skipIf(!enabled || !isLocal)("candidate journey (real database)", { tim
     expect(result.feeTotal).toBe(210_000);
     expect(result.emailSent).toBe(true);
     expect(outbox).toHaveLength(1);
-    expect(outbox[0].to).toBe("yejide.lamina@example.com"); // normalised
+    expect(outbox[0].to).toBe("adaeze.sample@example.com"); // normalised
     expect(outbox[0].subject).toBe(`[Easyway ÖSD] Booking Received – ${ref}`);
     expect(outbox[0].attachments).toEqual([`Invoice-${result.invoiceNumber}.pdf`]);
     expect(await journey()).toEqual(["booking_received"]);

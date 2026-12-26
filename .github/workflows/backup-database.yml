@@ -100,6 +100,8 @@ jobs:
       # -----------------------------------------------------------------------
       - name: Check the configuration
         id: config
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -115,6 +117,12 @@ jobs:
           if [ -n "${RESTIC_REPOSITORY:-}" ] && [ -n "${RESTIC_PASSWORD:-}" ]; then
             echo "destination=restic" >> "$GITHUB_OUTPUT"
           else
+            # Artifacts on a public repo can be downloaded by any GitHub user, and
+            # ciphertext in a stranger's hands can be attacked offline forever.
+            if [ "$(gh api "repos/${GITHUB_REPOSITORY}" --jq .private)" != "true" ]; then
+              echo "::error::Refusing to store a database backup as an artifact while this repository is public. Make it private, or configure restic."
+              exit 1
+            fi
             echo "destination=artifact" >> "$GITHUB_OUTPUT"
             echo "::warning::RESTIC_REPOSITORY/RESTIC_PASSWORD are not set. Falling back to an encrypted workflow artifact, retained 90 days. This is a stopgap: artifacts expire, cannot be pruned to a retention policy, and are capped in size. See docs/SECURITY.md for the twenty-minute setup."
           fi

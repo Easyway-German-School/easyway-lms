@@ -274,7 +274,7 @@ export default function IssueLoginsPage() {
               value={pasted}
               onChange={(event) => setPasted(event.target.value)}
               rows={4}
-              placeholder={"Okonkwo Maryann, 07055451630\nAfonoghara Henry, 08109405949"}
+              placeholder={"Ada Sample, 08030000001\nTunde Example, 08030000002"}
               className="mt-3 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-sm text-[var(--foreground)]"
             />
             <button

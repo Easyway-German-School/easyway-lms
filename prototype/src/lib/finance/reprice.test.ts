@@ -35,7 +35,7 @@ const CREATED = new Date("2026-09-07T10:00:00Z");
 
 function chargeRow(over: Record<string, unknown> = {}) {
   return {
-    id: "ch_mary",
+    id: "ch_ada",
     studentId: "stu_mary",
     level: "A1",
     amount: 350_000,
@@ -43,7 +43,7 @@ function chargeRow(over: Record<string, unknown> = {}) {
     branchName: "Lagos",
     origin: "signup",
     note: null,
-    student: { pathway: "Language training", studentCode: "EW-001", user: { name: "Mary Cyril", email: "mary@example.com" } },
+    student: { pathway: "Language training", studentCode: "EW-001", user: { name: "Ada Sample", email: "ada@example.com" } },
     ...over,
   };
 }
@@ -75,8 +75,8 @@ suite("findChargesOutOfStep", () => {
 
     expect(total).toBe(1);
     expect(rows[0]).toMatchObject({
-      chargeId: "ch_mary",
-      studentName: "Mary Cyril",
+      chargeId: "ch_ada",
+      studentName: "Ada Sample",
       currentAmount: 350_000,
       newAmount: 300_000,
       paid: 180_000,
@@ -164,16 +164,16 @@ suite("applyReprice", () => {
     studentFindMany.mockResolvedValue([ledgerStudent([charge], 180_000)]);
     chargeUpdate.mockResolvedValue({});
 
-    const result = await applyReprice(["ch_mary"], new Date("2026-09-21T12:00:00Z"));
+    const result = await applyReprice(["ch_ada"], new Date("2026-09-21T12:00:00Z"));
 
     expect(chargeUpdate).toHaveBeenCalledTimes(1);
     const call = chargeUpdate.mock.calls[0][0];
-    expect(call.where).toEqual({ id: "ch_mary" });
+    expect(call.where).toEqual({ id: "ch_ada" });
     expect(call.data.amount).toBe(300_000);
     expect(call.data.note).toContain("Signed up at the front desk");
     expect(call.data.note).toContain("₦350,000 → ₦300,000");
     expect(call.data.note).toContain("2026-09-21");
-    expect(result.updated).toEqual([{ chargeId: "ch_mary", studentName: "Mary Cyril", from: 350_000, to: 300_000 }]);
+    expect(result.updated).toEqual([{ chargeId: "ch_ada", studentName: "Ada Sample", from: 350_000, to: 300_000 }]);
     expect(result.skipped).toEqual([]);
   });
 
@@ -207,7 +207,7 @@ suite("the point of it all: Mary's portal opens once her charge is corrected", (
     branch: { name: "Lagos", mode: "physical" },
     payments: [{ amount: 180_000 }],
     tuitionCharges: [
-      { id: "ch_mary", level: "A1", amount: chargeAmount, waivedAmount: 0, legacyArrears: false, createdAt: new Date(), settledAt: null },
+      { id: "ch_ada", level: "A1", amount: chargeAmount, waivedAmount: 0, legacyArrears: false, createdAt: new Date(), settledAt: null },
     ],
   });
 

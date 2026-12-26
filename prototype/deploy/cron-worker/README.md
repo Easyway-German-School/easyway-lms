@@ -25,7 +25,7 @@ One small VPS is enough — this job is not latency- or redundancy-sensitive
 (a missed tick waits for the next one), so it does not need the two-server +
 load-balancer setup planned for the later, user-facing phases.
 
-- Same provider/region as the existing DB server (`139.162.159.191`) to keep
+- Same provider/region as the existing DB server (`<db-primary-host>`) to keep
   the DB connection on a short, cheap hop.
 - Smallest tier that runs Node comfortably — a 1GB/1CPU box is plenty; the
   heaviest single job (`class-transcription`) only kicks off work elsewhere
